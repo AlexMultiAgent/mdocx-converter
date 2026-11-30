@@ -39,6 +39,49 @@ def test_ssh_url_style_with_a_port_is_not_treated_as_mailboxes():
     assert scrub.scrub_emails(text) == text
 
 
+def test_an_ssh_authority_without_a_path_is_not_treated_as_mailboxes():
+    text = 'Push over `git@github.com:...`'
+    assert scrub.scrub_emails(text) == text
+
+
+def test_an_ssh_user_name_is_not_treated_as_mailboxes():
+    text = 'git clone ssh://ssh@github.com/owner/repo.git'
+    assert scrub.scrub_emails(text) == text
+
+
+def test_an_address_inside_an_ssh_url_path_is_still_scrubbed():
+    text = 'ssh://git@github.com/owner/zhangven@gmail.com'
+    result = scrub.scrub_emails(text)
+    assert result.startswith('ssh://git@github.com/owner/')
+    assert 'zhangven@gmail.com' not in result
+
+
+def test_an_address_inside_an_scp_remote_path_is_still_scrubbed():
+    text = 'git@github.com:owner/zhangven@gmail.com'
+    result = scrub.scrub_emails(text)
+    assert result.startswith('git@github.com:owner/')
+    assert 'zhangven@gmail.com' not in result
+
+
+def test_a_mailbox_with_a_path_after_the_colon_is_still_scrubbed():
+    text = 'real@mail.com:owner/repo'
+    result = scrub.scrub_emails(text)
+    assert 'real@mail.com' not in result
+    assert result.endswith(':owner/repo')
+
+
+def test_a_mailbox_with_a_port_after_the_colon_is_still_scrubbed():
+    text = 'user@corp.com:8080/path'
+    result = scrub.scrub_emails(text)
+    assert 'user@corp.com' not in result
+    assert result.endswith(':8080/path')
+
+
+def test_git_as_a_mailbox_is_still_scrubbed():
+    result = scrub.scrub_emails('write to git@gmail.com')
+    assert 'git@gmail.com' not in result
+
+
 def test_an_address_followed_by_a_colon_is_still_scrubbed():
     text = 'reach out to zhangven@gmail.com: it is hidden'
     result = scrub.scrub_emails(text)
@@ -160,3 +203,15 @@ def test_scrub_applies_every_rule():
     assert 'zhangven@gmail.com' not in result
     assert 'D:\\GitHub' not in result
     assert 'REQUIRED SKILL' not in result
+
+
+def test_scrub_is_idempotent():
+    text = (
+        'clone git@github.com:owner/repo.git or ssh://git@github.com/owner/repo.git\n'
+        'mail zhangven@gmail.com at D:\\GitHub\\x\\y.md\n'
+        'REQUIRED SKILL: do it\n'
+        '[zhangven@gmail.com](mailto:zhangven@gmail.com)\n'
+        'C:\\Users\\<UserName>\\AppData\\Local\\Temp\\mermaid-xxxxxx\\\n'
+    )
+    once = scrub.scrub(text)
+    assert scrub.scrub(once) == once

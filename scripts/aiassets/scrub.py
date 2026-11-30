@@ -4,11 +4,13 @@ Every string that leaves through ``llms.txt``, ``llms-full.txt`` or the JSONL
 corpus passes through this module first.  The rules are deliberately narrow:
 they remove what cannot be published and leave everything else alone.
 
-The email rule has one branch and no per-address exception list.  An address
-that GitHub itself assigns — one ending in ``@users.noreply.github.com``, or
-exactly ``noreply@github.com`` — is kept, because it does not receive mail and
-it is how GitHub attributes a commit to an account or an app.  Every other
-address becomes ``anon-<digest>@users.noreply.github.com``: stable, so the same
+The email rule has no per-address exception list.  An address that GitHub
+itself assigns — one ending in ``@users.noreply.github.com``, or exactly
+``noreply@github.com`` — is kept, because it does not receive mail and it is
+how GitHub attributes a commit to an account or an app.  One *shape* is exempt
+as well: the authority of an SSH remote, which is a user name for a git host
+rather than a mailbox.  Everything else becomes
+``anon-<digest>@users.noreply.github.com``: stable, so the same
 address maps to the same pseudonym across every record; unable to receive
 mail, so it reaches nobody; and free of a real local part, so it cannot be
 mistaken for a GitHub account.
@@ -34,19 +36,9 @@ GITHUB_NOREPLY_EXACT = 'noreply@github.com'
 # matches as one address.
 EMAIL_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._%+\-\[\]]*@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 
-# SSH remotes look like mailboxes but are not.  They are matched before the
-# email pass, stashed, and restored afterwards, so a documented clone command
-# survives untouched.  The scp form requires a path after the colon, so that
-# `someone@example.com: it is hidden` and `someone@example.com:5` are still
-# treated as mailboxes.
-SSH_URL_RE = re.compile(
-    r"ssh://[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+(?::\d+)?/[^\s]*"
-    r"|[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+:(?=[^\s]*/)[^\s]*"
-)
-
-# Placeholder used while the SSH remotes are stashed.  It contains no `@`,
-# so the email pass cannot match it.
-SSH_PLACEHOLDER_RE = re.compile(r"\x00ssh-(\d+)\x00")
+# The user name of an SSH remote.  `git` and `ssh` are what a git host is
+# addressed as; they are not mailboxes.
+SSH_USER_NAMES = ('git', 'ssh')
 
 # A path under `Users\` whose next segment is a `<…>` placeholder is a
 # documentation example, not the maintainer's layout, so it is left alone.
@@ -94,23 +86,25 @@ def normalize_email(address):
 
 
 def _replace_email(match):
-    return normalize_email(match.group(0))
+    """Normalise a mailbox, unless the match is an SSH remote's authority.
+
+    An SSH authority is recognised by shape, not by a list of hosts: the
+    local part is exactly ``git`` or ``ssh`` and the address is followed by
+    a colon (an scp-style path) or a slash (a URL path).  Everything else is
+    a mailbox and is normalised -- including ``real@mail.com:owner/repo``
+    and ``user@corp.com:8080/path``, which only look like remotes.
+    """
+    address = match.group(0)
+    local = address.split('@', 1)[0].lower()
+    following = match.string[match.end():match.end() + 1]
+    if local in SSH_USER_NAMES and following in (':', '/'):
+        return address
+    return normalize_email(address)
 
 
 def scrub_emails(text):
-    """Replace mailboxes with pseudonyms, leaving SSH remotes intact."""
-    stashed = []
-
-    def _stash(match):
-        stashed.append(match.group(0))
-        return '\x00ssh-%d\x00' % (len(stashed) - 1)
-
-    def _restore(match):
-        return stashed[int(match.group(1))]
-
-    text = SSH_URL_RE.sub(_stash, text)
-    text = EMAIL_RE.sub(_replace_email, text)
-    return SSH_PLACEHOLDER_RE.sub(_restore, text)
+    """Replace mailboxes with pseudonyms, leaving SSH authorities intact."""
+    return EMAIL_RE.sub(_replace_email, text)
 
 
 def scrub_local_paths(text):
