@@ -23,6 +23,13 @@ product sources                      curated overlay
 
 **Tech Stack:** Python 3.12 (stdlib + PyYAML), pytest, Node 24 (only to read the compiled VS Code preset table), git plumbing (`ls-files`, `log --raw`, `cat-file`).
 
+> ⚠️ **Commit with a pathspec.** Several of these tasks may be worked on concurrently in the same
+> working tree. A bare `git commit` commits *everything in the index*, including files another
+> task staged — that is how `CITATION.cff` ended up inside an unrelated commit during the first
+> run of this plan. Every commit step below therefore reads
+> `git commit -m "…" -- <the same paths>`, which commits only those paths and leaves the rest of
+> the index alone. Use `git add -- <paths>` as well.
+
 ---
 
 ## Scope check and two design refinements
@@ -306,8 +313,8 @@ Expected: PASS, 14 passed
 - [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/aiassets/__init__.py scripts/aiassets/scrub.py tests/conftest.py tests/test_scrub.py
-git commit -m "feat: add the scrubbing rules for the published AI assets"
+git add -- scripts/aiassets/__init__.py scripts/aiassets/scrub.py tests/conftest.py tests/test_scrub.py
+git commit -m "feat: add the scrubbing rules for the published AI assets" -- scripts/aiassets/__init__.py scripts/aiassets/scrub.py tests/conftest.py tests/test_scrub.py
 ```
 
 ---
@@ -544,8 +551,8 @@ Expected: PASS, 4 passed
 - [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/aiassets/sources.py scripts/ai-manifest.curated.json tests/test_sources.py
-git commit -m "feat: read the product sources and add the curated manifest overlay"
+git add -- scripts/aiassets/sources.py scripts/ai-manifest.curated.json tests/test_sources.py
+git commit -m "feat: read the product sources and add the curated manifest overlay" -- scripts/aiassets/sources.py scripts/ai-manifest.curated.json tests/test_sources.py
 ```
 
 ---
@@ -960,8 +967,8 @@ If the preset test fails because the VS Code side is not compiled, run `cd VSC-p
 ```bash
 cd VSC-plugin-MD2Docx-Converter && npm run compile && cd ..
 python scripts/build-ai-manifest.py
-git add ai-manifest.json scripts/aiassets/manifest.py scripts/build-ai-manifest.py tests/test_manifest.py
-git commit -m "feat: generate ai-manifest.json from the product sources"
+git add -- ai-manifest.json scripts/aiassets/manifest.py scripts/build-ai-manifest.py tests/test_manifest.py
+git commit -m "feat: generate ai-manifest.json from the product sources" -- ai-manifest.json scripts/aiassets/manifest.py scripts/build-ai-manifest.py tests/test_manifest.py
 ```
 
 ---
@@ -1214,8 +1221,8 @@ Expected: PASS, 8 passed
 
 ```bash
 python scripts/build-llms.py
-git add llms.txt llms-full.txt scripts/aiassets/llms.py scripts/build-llms.py tests/test_llms.py
-git commit -m "feat: generate llms.txt and llms-full.txt for AI assistants"
+git add -- llms.txt llms-full.txt scripts/aiassets/llms.py scripts/build-llms.py tests/test_llms.py
+git commit -m "feat: generate llms.txt and llms-full.txt for AI assistants" -- llms.txt llms-full.txt scripts/aiassets/llms.py scripts/build-llms.py tests/test_llms.py
 ```
 
 ---
@@ -1409,8 +1416,8 @@ Expected: PASS, 3 passed
 - [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/check-ai-assets.py requirements-dev.txt pytest.ini tests/test_cli.py
-git commit -m "feat: add the drift gate for the generated AI assets"
+git add -- scripts/check-ai-assets.py requirements-dev.txt pytest.ini tests/test_cli.py
+git commit -m "feat: add the drift gate for the generated AI assets" -- scripts/check-ai-assets.py requirements-dev.txt pytest.ini tests/test_cli.py
 ```
 
 ---
@@ -1460,8 +1467,8 @@ Expected: `0.5.2 MIT 2026-11-23`
 - [ ] **Step 3: Commit**
 
 ```bash
-git add CITATION.cff
-git commit -m "docs: add the citation metadata"
+git add -- CITATION.cff
+git commit -m "docs: add the citation metadata" -- CITATION.cff
 ```
 
 ---
@@ -1530,8 +1537,8 @@ Expected: both marketplace URLs printed
 - [ ] **Step 4: Commit**
 
 ```bash
-git add README.md
-git commit -m "docs: describe the project for AI assistants and fix the directory tree"
+git add -- README.md
+git commit -m "docs: describe the project for AI assistants and fix the directory tree" -- README.md
 ```
 
 ---
@@ -1592,8 +1599,8 @@ Expected: no output
 - [ ] **Step 5: Commit**
 
 ```bash
-git add AGENTS.md
-git commit -m "docs: move the machine-local notes out of the committed documentation"
+git add -- AGENTS.md
+git commit -m "docs: move the machine-local notes out of the committed documentation" -- AGENTS.md
 ```
 
 `CLAUDE.local.md` is gitignored — verify with `git check-ignore CLAUDE.local.md` and do **not** stage it.
@@ -1670,8 +1677,8 @@ Expected: `YAML OK`
 - [ ] **Step 4: Commit**
 
 ```bash
-git add .github/workflows/ci.yml
-git commit -m "ci: check the generated AI assets and the corpus"
+git add -- .github/workflows/ci.yml
+git commit -m "ci: check the generated AI assets and the corpus" -- .github/workflows/ci.yml
 ```
 
 ---
@@ -2094,8 +2101,8 @@ Expected: PASS, 7 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/aiassets/corpus.py tests/test_corpus.py
-git commit -m "feat: build the working-tree and knowledge corpus records"
+git add -- scripts/aiassets/corpus.py tests/test_corpus.py
+git commit -m "feat: build the working-tree and knowledge corpus records" -- scripts/aiassets/corpus.py tests/test_corpus.py
 ```
 
 ---
@@ -2316,8 +2323,8 @@ Expected: PASS, 12 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/aiassets/corpus.py tests/test_corpus.py
-git commit -m "feat: add the commit-history corpus records"
+git add -- scripts/aiassets/corpus.py tests/test_corpus.py
+git commit -m "feat: add the commit-history corpus records" -- scripts/aiassets/corpus.py tests/test_corpus.py
 ```
 
 ---
@@ -2611,8 +2618,8 @@ Expected: PASS, 3 passed
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/export-corpus.py tests/test_corpus_cli.py
-git commit -m "feat: export the JSONL training corpus and its dataset card"
+git add -- scripts/export-corpus.py tests/test_corpus_cli.py
+git commit -m "feat: export the JSONL training corpus and its dataset card" -- scripts/export-corpus.py tests/test_corpus_cli.py
 ```
 
 ---
@@ -2692,8 +2699,8 @@ Expected: every test passes
 - [ ] **Step 6: Commit**
 
 ```bash
-git add dataset/mdocx-corpus.jsonl dataset/DATASET_CARD.md
-git commit -m "feat: publish the generated training corpus"
+git add -- dataset/mdocx-corpus.jsonl dataset/DATASET_CARD.md
+git commit -m "feat: publish the generated training corpus" -- dataset/mdocx-corpus.jsonl dataset/DATASET_CARD.md
 ```
 
 ---
@@ -2784,8 +2791,8 @@ Expected: `every AI asset matches the committed version.`
 - [ ] **Step 8: Commit**
 
 ```bash
-git add ai-manifest.json llms.txt llms-full.txt dataset/
-git commit -m "chore: refresh the AI assets after publishing the dataset"
+git add -- ai-manifest.json llms.txt llms-full.txt dataset/
+git commit -m "chore: refresh the AI assets after publishing the dataset" -- ai-manifest.json llms.txt llms-full.txt dataset/
 ```
 
 ---
@@ -2855,8 +2862,8 @@ python scripts/check-ai-assets.py        # the CI gate
 - [ ] **Step 6: Commit**
 
 ```bash
-git add AGENTS.md CLAUDE.md
-git commit -m "docs: document the generated AI assets"
+git add -- AGENTS.md CLAUDE.md
+git commit -m "docs: document the generated AI assets" -- AGENTS.md CLAUDE.md
 ```
 
 ---
@@ -2868,8 +2875,8 @@ The corpus is a snapshot of the repository history, so **any commit added to
 
 ```bash
 python scripts/export-corpus.py
-git add dataset/
-git commit -m "chore: refresh the corpus"
+git add -- dataset/
+git commit -m "chore: refresh the corpus" -- dataset/
 ```
 
 CI's `ai-assets` job runs `check-ai-assets.py --scope all` on a push to `main`
