@@ -804,16 +804,31 @@ def _templates(template_map):
     return [usage[name] for name in sorted(usage)]
 
 
+def _style_parameter_names(tools):
+    """The thirteen style overrides.
+
+    The Dify plugin has two conversion tools: ``md_to_docx`` with six
+    parameters and ``md_to_docx_advanced`` with those six plus thirteen style
+    overrides.  The difference between the two is exactly the set of style
+    controls, so it is derived rather than typed.
+    """
+    by_name = {tool['name']: tool for tool in tools}
+    basic = by_name.get('md_to_docx')
+    advanced = by_name.get('md_to_docx_advanced')
+    if basic is None or advanced is None:
+        return set()
+    basic_names = {parameter['name'] for parameter in basic['parameters']}
+    advanced_names = {parameter['name'] for parameter in advanced['parameters']}
+    return advanced_names - basic_names
+
+
 def _settings_parameter_mapping(settings, tools):
-    known = set()
-    for tool in tools:
-        for parameter in tool['parameters']:
-            known.add(parameter['name'])
+    style_names = _style_parameter_names(tools)
     mapping = []
     for setting in settings:
         suffix = setting['key'].split('.', 1)[-1]
         candidate = to_snake(suffix)
-        if candidate in known:
+        if candidate in style_names:
             mapping.append({
                 'vscode_setting': setting['key'],
                 'dify_parameter': candidate,

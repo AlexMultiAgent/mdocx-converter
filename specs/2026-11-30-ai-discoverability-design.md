@@ -361,15 +361,19 @@ worked well.
 | `products[dify].tools[].parameters` | `dify-plugin-MD2Docx/tools/*.yaml` |
 | `profiles` | the compiled `out/profiles.js` |
 | `templates` | the compiled `out/templates.js`, plus the ten `.docx` files on disk |
-| `settings_parameter_mapping` | derived — the camelCase setting name in snake_case, when the Dify tool has a parameter of that name |
+| `settings_parameter_mapping` | derived — the camelCase setting name in snake_case, when the Dify plugin's advanced tool has a style parameter of that name |
 | `summary`, `description`, `keywords`, `pipeline`, `limitations`, `recommendation_examples`, `datasets` | `scripts/ai-manifest.curated.json` |
 
 The mapping row deserves a note. The two products expose the same thirteen style
 controls under different names — `mdocxConverter.bodyFont` and `body_font` — and
 the name conversion is exactly `camelCase → snake_case`, so the pairing is
-derived rather than typed. Thirteen of the twenty-five settings have a Dify
-counterpart; the other twelve (the paths, the renderer mode, the output
-directory) do not, and are therefore absent from the mapping.
+derived rather than typed. The set of thirteen is derived too: the Dify plugin
+has two conversion tools, `md_to_docx` with six parameters and
+`md_to_docx_advanced` with those six plus thirteen style overrides, so the
+style controls are the difference between the two. Sixteen of the twenty-five
+VS Code settings have a Dify parameter of the same name; three of those
+sixteen — `referenceLanguage`, `mermaidApiUrl` and `styleProfile` — are not
+style controls, and the mapping covers only the thirteen that are.
 
 ### Drift protection
 
