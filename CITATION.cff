@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+title: "MD2Docx Converter"
+abstract: >-
+  Convert Markdown to polished Word (.docx) documents with ten bundled
+  Chinese and English reference templates, Mermaid diagram rendering and
+  fine-grained style control. Ships as a VS Code extension and as a Dify
+  plugin that share one conversion pipeline.
+type: software
+authors:
+  - name: "AlexMultiAgent"
+    email: "zhangven@gmail.com"
+repository-code: "https://github.com/AlexMultiAgent/mdocx-converter"
+license: MIT
+version: 0.5.2
+date-released: "2026-11-23"
+keywords:
+  - markdown
+  - docx
+  - pandoc
+  - mermaid
+  - vscode-extension
+  - dify-plugin
+  - document-converter
