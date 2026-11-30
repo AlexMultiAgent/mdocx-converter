@@ -181,21 +181,32 @@ where it can be kept honest.
 mdocx-converter/
 ├── llms.txt                       # generated — LLM index
 ├── llms-full.txt                  # generated — LLM full text
-├── ai-manifest.json               # hand-written — machine-readable inventory
-├── ai-manifest.schema.json        # hand-written — schema for the above
+├── ai-manifest.json               # generated — machine-readable inventory
 ├── CITATION.cff                   # hand-written — citation metadata
 ├── README.md                      # edited — "For AI assistants" section
 ├── AGENTS.md                      # edited — machine-local notes moved out
+├── requirements-dev.txt           # pytest, PyYAML
+├── pytest.ini
 ├── specs/
-│   └── 2026-11-30-ai-discoverability-design.md
+│   ├── 2026-11-30-ai-discoverability-design.md
+│   └── 2026-11-30-ai-discoverability-plan.md
 ├── scripts/
+│   ├── aiassets/                  # the shared library
+│   │   ├── scrub.py               # email / path / secret / directive rules
+│   │   ├── sources.py             # reads the product sources
+│   │   ├── manifest.py            # assembles the manifest
+│   │   ├── llms.py                # assembles llms.txt + llms-full.txt
+│   │   └── corpus.py              # assembles the JSONL corpus
+│   ├── ai-manifest.curated.json   # hand-written — the parts that need a voice
+│   ├── build-ai-manifest.py       # generates ai-manifest.json
 │   ├── build-llms.py              # generates llms.txt + llms-full.txt
 │   ├── export-corpus.py           # generates dataset/
-│   └── check-ai-manifest.py       # manifest vs. the real sources (CI gate)
+│   └── check-ai-assets.py         # regenerates and compares (CI gate)
+├── tests/                         # pytest suite for the four scripts
 ├── dataset/
 │   ├── mdocx-corpus.jsonl         # generated
 │   └── DATASET_CARD.md            # generated
-└── .github/workflows/ci.yml       # edited — new `corpus` job
+└── .github/workflows/ci.yml       # edited — new `ai-assets` job
 ```
 
 `ai-manifest.json` is the single machine-readable source of truth. `build-llms.py`
@@ -284,7 +295,6 @@ drive the two products:
 
 ```json
 {
-  "$schema": "./ai-manifest.schema.json",
   "schema_version": "1.0",
   "name": "mdocx-converter",
   "version": "0.5.2",
@@ -333,22 +343,44 @@ defaults to `""` in VS Code and `title` to `"Document"` in Dify — and the prof
 lists are stored as unordered sets, because the two products enumerate them in a
 different order.
 
-### Drift protection
+### How it is produced
 
-The manifest is hand-written, so it can go stale. It is therefore **cross-checked
-by CI** against the real sources:
+The manifest is **generated**, exactly like the reference templates: the product
+sources are the truth, and the manifest is derived from them. This is the same
+pattern the repository already applies to the ten `.docx` files — *"Templates are
+generated — edit `src/profiles.ts`, run `npm run build:templates`"* — and it has
+worked well.
 
-| Manifest section | Checked against |
+`scripts/build-ai-manifest.py` reads the sources and combines them with
+`scripts/ai-manifest.curated.json`, the hand-written part:
+
+| Manifest section | Read from |
 | --- | --- |
 | `products[vscode].settings` | `VSC-plugin-MD2Docx-Converter/package.json` → `contributes.configuration.properties` |
 | `products[vscode].commands` | `package.json` → `contributes.commands` |
 | `products[dify].tools[].parameters` | `dify-plugin-MD2Docx/tools/*.yaml` |
-| `profiles` | the compiled `out/profiles.js` (VS Code) and `PROFILE_DEFAULTS` (Dify) — the same two tables `scripts/check-preset-parity.py` already compares |
-| `templates` | the ten `.docx` files on disk under each `multi-templates/` |
-| `version` | `package.json` and `dify-plugin-MD2Docx/manifest.yaml` |
+| `profiles` | the compiled `out/profiles.js` |
+| `templates` | the compiled `out/templates.js`, plus the ten `.docx` files on disk |
+| `settings_parameter_mapping` | derived — the camelCase setting name in snake_case, when the Dify tool has a parameter of that name |
+| `summary`, `description`, `keywords`, `pipeline`, `limitations`, `recommendation_examples`, `datasets` | `scripts/ai-manifest.curated.json` |
 
-This is the same philosophy as the existing parity gate: the check is a script in
-CI, not a convention. The comparison lives in `scripts/check-ai-manifest.py`.
+The mapping row deserves a note. The two products expose the same thirteen style
+controls under different names — `mdocxConverter.bodyFont` and `body_font` — and
+the name conversion is exactly `camelCase → snake_case`, so the pairing is
+derived rather than typed. Thirteen of the twenty-five settings have a Dify
+counterpart; the other twelve (the paths, the renderer mode, the output
+directory) do not, and are therefore absent from the mapping.
+
+### Drift protection
+
+A generated manifest cannot drift. The gate is a regeneration check rather than a
+comparison: `scripts/check-ai-assets.py` rebuilds every artifact into a
+temporary directory and fails when the result differs from what is committed —
+the same shape as `scripts/sync-templates.sh --check`.
+
+The VS Code side has to be compiled first, because the preset table is read from
+`out/profiles.js`. That is the same requirement the preset parity gate already
+has, and the CI job compiles it.
 
 ## Component 3 — the corpus export
 
@@ -505,17 +537,24 @@ byte size, which change whenever the corpus does.
 
 ### CI gate
 
-A new `corpus` job in `.github/workflows/ci.yml`:
+A new `ai-assets` job in `.github/workflows/ci.yml`:
 
 ```bash
-python scripts/export-corpus.py --check     # regenerate and compare, fail on drift
-python scripts/check-ai-manifest.py         # manifest vs. the real sources
+python -m pytest tests/ -v                  # the exporter's own test suite
+python scripts/check-ai-assets.py           # the assets, on every event
+python scripts/check-ai-assets.py --scope all   # plus the corpus, on a push to main
 ```
 
-`--check` regenerates into a temporary directory and compares the digest with the
-committed file, mirroring `scripts/sync-templates.sh --check`. The job also runs
-the secret sweep independently, so a leak is caught even if the exporter is later
-edited to skip the check.
+`check-ai-assets.py` regenerates every artifact into a temporary directory and
+compares it with the committed file, mirroring `scripts/sync-templates.sh --check`.
+The job also runs the secret sweep independently, so a leak is caught even if the
+exporter is later edited to skip the check.
+
+The corpus check runs only on a push to `main`, because a pull-request checkout
+is a synthetic merge commit whose history never matches the committed corpus.
+The corpus is a snapshot of the history, so **every commit added to `main`
+changes it**; after a merge, `python scripts/export-corpus.py` regenerates it and
+the result is committed.
 
 ## Component 4 — publishing to Hugging Face
 
@@ -586,11 +625,11 @@ both feed the published corpus:
 | # | Check | How |
 | --- | --- | --- |
 | 1 | `llms.txt` is served and well-formed | `curl` the raw URL; parse the `##` sections |
-| 2 | The manifest matches reality | `python scripts/check-ai-manifest.py` in CI |
-| 3 | The manifest matches its schema | JSON Schema validation in CI |
+| 2 | The manifest matches reality | it is generated from the sources; `python scripts/check-ai-assets.py` in CI |
+| 3 | The manifest has the shape the consumers expect | `tests/test_manifest.py` asserts every section against the real sources |
 | 4 | The corpus export is reproducible | two runs, identical bytes |
 | 5 | The corpus has no leaked third-party data | the exporter's sweep plus CI's independent sweep |
-| 6 | The corpus contains no third-party journal templates | assert that no record path or diff mentions `journal-templates/` |
+| 6 | The corpus contains no third-party journal templates | assert that no record path or diff carries a `journal-templates/` path |
 | 7 | The corpus export does not depend on `git log -p` | the exporter never invokes it; a grep for the flag in `scripts/` is part of the review |
 | 8 | The published dataset loads | `load_dataset("alexmultiagent/md2docx")`; record count equals the local count |
 | 9 | The GitHub metadata is applied | `gh api repos/AlexMultiAgent/mdocx-converter` |
