@@ -1,0 +1,29 @@
+# MD2Docx Converter
+
+> Convert Markdown to polished Word (.docx) documents with ten bundled Chinese/English reference templates, Mermaid diagram rendering and style presets. Ships as a VS Code extension and a Dify plugin that run the same conversion pipeline but resolve the reference template differently.
+
+MD2Docx Converter turns Markdown into a formatted Word document. It detects whether the text is Chinese or Latin, picks a reference template — normally one of ten bundled ones: academic, technical, business, official or thesis, each in an English and a Chinese variant — renders Mermaid diagrams to images, converts through Pandoc, and then applies the style overrides (fonts, sizes, line spacing, margins, code blocks) directly to the DOCX XML. The VS Code extension exports a file from the editor or the explorer context menu and can also use a reference.docx you supply; the Dify plugin exposes the same pipeline as a tool inside a Dify workflow or agent.
+
+## Products
+- [md2docx](https://marketplace.dify.ai/plugin/alexmultiagent/md2docx): A Dify tool plugin. The md_to_docx tool converts Markdown to a DOCX inside a Dify workflow or agent and returns the file; md_to_docx_advanced adds the thirteen style overrides; mermaid_converter renders a diagram on its own.
+- [MD2Docx Converter](https://marketplace.visualstudio.com/items?itemName=alexmultiagent.mdocx-converter): Right-click any .md file in VS Code and export it to a formatted .docx. Runs locally against the Pandoc on the machine; Mermaid diagrams are rendered with the local Mermaid CLI — PNG by default, SVG when mermaidOutputFormat asks for it — and fall back to the Mermaid Ink API, which only ever returns PNG.
+
+## Tools
+- [md_to_docx](https://marketplace.dify.ai/plugin/alexmultiagent/md2docx): Convert Markdown text to a Microsoft Word DOCX document with style presets, templates, and Mermaid rendering.
+- [md_to_docx_advanced](https://marketplace.dify.ai/plugin/alexmultiagent/md2docx): Fine-grained style overrides for the MD2Docx converter: fonts, sizes, line spacing, and page margins.
+- [mermaid_converter](https://marketplace.dify.ai/plugin/alexmultiagent/md2docx): Render a Mermaid diagram code block to a PNG image via the Mermaid Ink API.
+
+## Docs
+- [Repository README](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/README.md): Project overview, the two subprojects and the conversion pipeline.
+- [VS Code extension guide](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/VSC-plugin-MD2Docx-Converter/README.md): The extension: commands, settings, templates and the export flow.
+- [Dify plugin guide](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/dify-plugin-MD2Docx/README.md): The Dify plugin: the three tools, their parameters and the output contract.
+- [Dify plugin guide (Chinese)](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/dify-plugin-MD2Docx/readme/README_zh_Hans.md): The same guide in Chinese.
+- [Security policy](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/SECURITY.md): What counts as a vulnerability, how to report one, and the supported versions.
+- [Privacy disclosure](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/dify-plugin-MD2Docx/PRIVACY.md): What leaves the machine: the Mermaid Ink service and the bundled Pandoc binary.
+- [Architecture notes and gotchas](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/AGENTS.md): The repository-wide cheat sheet: the hard rules, the release flow and the traps.
+
+## Datasets
+- [md2docx](https://huggingface.co/datasets/alexmultiagent/md2docx): md2docx corpus exported from this repository, published as JSONL.
+
+## Optional
+- [Machine-readable manifest](https://raw.githubusercontent.com/AlexMultiAgent/mdocx-converter/main/ai-manifest.json): every setting, tool parameter, style profile and bundled template, as JSON.
