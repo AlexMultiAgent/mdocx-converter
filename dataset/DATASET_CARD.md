@@ -4,8 +4,8 @@ language:
   - en
   - zh
 task_categories:
-  - text-to-text
   - question-answering
+  - other
 pretty_name: MD2Docx Converter corpus
 tags:
   - markdown
@@ -22,6 +22,9 @@ tags:
 A structured export of the [mdocx-converter](https://github.com/AlexMultiAgent/mdocx-converter)
 repository — a VS Code extension and a Dify plugin that convert Markdown to Word
 documents.
+
+On the Hugging Face Hub this card is the dataset's `README.md`; in the
+repository it is `dataset/DATASET_CARD.md`.
 
 ## What is in it
 
