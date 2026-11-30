@@ -14,7 +14,7 @@ jobs:
   # token cannot gain write access by accident. None of these jobs pushes a
   # commit, creates a release or uploads release assets -- the .difypkg and the
   # .vsix leave the workflow as Actions artifacts (the artifact API), not as
-  # repository contents -- so `contents: read` is enough for all five.
+  # repository contents -- so `contents: read` is enough for all six.
   dify-plugin:
     name: Dify plugin tests
     runs-on: ubuntu-latest
@@ -139,6 +139,49 @@ jobs:
 
       - name: Verify preset parity
         run: python scripts/check-preset-parity.py
+
+  ai-assets:
+    name: AI assets and corpus check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The corpus contains the commit history, so it needs the full
+          # history. A shallow checkout would produce a different corpus.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Install VS Code plugin dependencies
+        working-directory: VSC-plugin-MD2Docx-Converter
+        run: npm ci
+
+      - name: Install the root development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Compile VS Code preset sources
+        working-directory: VSC-plugin-MD2Docx-Converter
+        run: npm run compile
+
+      - name: Run the root test suite
+        run: python -m pytest tests/ -v
+
+      - name: Verify the AI assets match the committed files
+        run: python scripts/check-ai-assets.py
+
+      - name: Verify the corpus matches the committed file
+        if: github.event_name == 'push'
+        run: python scripts/check-ai-assets.py --scope all
 
   dependency-audit:
     name: Dependency audit
