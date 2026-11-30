@@ -62,7 +62,6 @@ def test_the_corpus_carries_no_real_address(tmp_path):
     assert 'author@nrim.go.jp' not in body
     assert 'cb@cnki.net' not in body
     assert 'dutiesheng@ai4se.cn' not in body
-    assert 'journal-templates' not in body
 
     # The paths are checked on the decoded text: in the raw file the
     # backslashes are JSON-escaped, and the shape of a path is what matters.
@@ -70,6 +69,31 @@ def test_the_corpus_carries_no_real_address(tmp_path):
         records = [json.loads(line) for line in handle if line.strip()]
     for record in records:
         assert not LOCAL_PATH_SHAPE.search(record['text']), record['id']
+
+
+def test_the_corpus_carries_no_third_party_material(tmp_path):
+    target = export(tmp_path / 'out')
+
+    # The repository's own prose may name the subtree that held the journal
+    # templates of other publishers -- its own early README called them
+    # "CSCI and CSSCI reference templates", and that is this repository's own
+    # text. What must not be published is the material itself: the tables of
+    # journal names, the official template pages and the contact addresses.
+    body = (target / 'mdocx-corpus.jsonl').read_text(encoding='utf-8')
+    for marker in ('cbpt.cnki.net',
+                   'xtglxb.sjtu.edu.cn',
+                   'xuebao.neu.edu.cn',
+                   '期刊官方模板',
+                   '系统管理学报',
+                   '江汉论坛'):
+        assert marker not in body, marker
+
+    with open(target / 'mdocx-corpus.jsonl', encoding='utf-8') as handle:
+        records = [json.loads(line) for line in handle if line.strip()]
+    for record in records:
+        assert not (record['path'] or '').startswith('journal-templates/')
+        for path in record['meta'].get('files', []):
+            assert not path.startswith('journal-templates/')
 
 
 def test_the_dataset_card_counts_the_records_it_describes(tmp_path):

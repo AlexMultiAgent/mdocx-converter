@@ -32,6 +32,59 @@ product sources                      curated overlay
 
 ---
 
+## What actually shipped
+
+The plan below is the plan. This section records where the implementation
+departed from it, and why. Everything the plan describes exists; these are the
+places where the code says something different.
+
+**Task 1 — the SSH authority rule is a shape, not a list.** The plan exempted a
+named set of SSH addresses. That shipped as a rule about the *shape* of the
+match: the local part has to be exactly `git` or `ssh`, and the address has to
+be followed by `:` (an scp-style path) or `/` (a URL path). So
+`real@mail.com:owner/repo` and `user@corp.com:8080/path` are scrubbed, while
+`git@github.com:owner/repo` and `ssh://git@host/path` are not. The separate
+"stash the SSH authorities" step is gone — it shielded addresses that happened
+to sit inside a URL.
+
+**Task 1 — the local-path rule tolerates a doubled separator.** A Windows path
+inside a JSON snippet is written with doubled backslashes, and a rule that
+expected one separator missed every such path: the maintainer's `D:\GitHub\…`
+layout reached the corpus. The separator is now a run (`[\\/]+`), and the
+placeholder guard keeps that run maximal (`(?![\\/])`), so
+`C:\Users\<UserName>\…` still survives as the documentation example it is.
+
+**Task 4 — the `llms-full.txt` headings are demoted, not counted.** The plan
+asserted that the number of headings equals the number of document sources.
+That is not satisfiable: the source documents carry their own `##` headings (55
+in total). The builder demotes the headings of a source document by one level
+while it is inlined, so the file's own structure stays intact.
+
+**Task 11 — the corpus is scoped away from the AI assets themselves.** The
+root `specs/` documents and `scripts/aiassets/` are outside the allow-list.
+They quote the third-party addresses and the name of the excluded subtree, so
+the scrubber would rewrite their sentences into pseudonyms and they would no
+longer say what they say. The product's own design documents
+(`VSC-plugin-MD2Docx-Converter/specs/`) stay.
+
+**Task 12 — the history is read in bulk.** One `git cat-file --batch` reads
+every blob instead of one subprocess per blob: 2.7 s instead of more than two
+minutes. The commit header is terminated with `\x1d` instead of a newline,
+because the commit *body* (`%b`) may span several lines and a newline would
+cut the header short and drop the commit without a word. Merge commits are
+skipped on purpose — their content is already in the branch commits they
+brought in.
+
+**Task 5 — the gate and the root test configuration.** `requirements-dev.txt`
+and `pytest.ini` live at the repository root, so `python -m pytest tests/`
+runs the AI-asset suite and nothing else. The Dify plugin keeps its own
+`pytest.ini`.
+
+**The corpus.** 384 records: 245 commits, 62 knowledge records, 32 code
+records, 23 test records, 12 documents and 10 question/answer records.
+
+---
+
 ## Scope check and two design refinements
 
 **One plan, two phases.** The spec covers two subsystems, but Phase B's corpus reads Phase A's `ai-manifest.json` for its `knowledge` and `qa` records. Splitting them into separate plans would leave the corpus half-wired. Phase A is independently shippable and is committed first; Phase B depends on it.
