@@ -1,7 +1,7 @@
 # AI Discoverability and Training-Corpus Design
 
 **Date:** 2026-11-30
-**Status:** Draft
+**Status:** Draft (revised after the pre-implementation audit)
 **Scope:** Make the MD2Docx Converter project discoverable and recommendable by AI
 assistants, and turn the repository into a structured, downloadable training corpus.
 
@@ -9,7 +9,7 @@ assistants, and turn the repository into a structured, downloadable training cor
 
 The repository ships two published products — a VS Code extension and a Dify plugin —
 both on public marketplaces. The code and documentation are in good shape: MIT
-licensed, ~12.4K lines of code and tests, ~6.3K lines of English documentation, 293
+licensed, ~12.4K lines of code and tests, ~6.3K lines of English documentation, 294
 commits, CI with five gates, an OpenSSF Scorecard badge.
 
 None of that is reachable by an AI system, though:
@@ -31,6 +31,118 @@ None of that is reachable by an AI system, though:
 The goal is to close the gap between "the project is good" and "an AI knows the
 project exists, knows what it does, and can recommend it."
 
+## Audit findings that constrain the design
+
+A pre-implementation audit of the repository and its history produced nine findings.
+Five of them change the design; they are recorded here because each one is a trap
+that a later reader would otherwise walk into.
+
+### A1 — The history carries third-party copyrighted material (blocking)
+
+The root commit `1d64102` added a `journal-templates/` subtree of roughly 25 files:
+about twenty journal template binaries from Chinese and Japanese academic
+publishers (系统管理学报, 东北大学学报, 广西大学学报, 河南大学学报, 厦门大学学报,
+江汉论坛, 汉字文化学报, CSCI_IJMLC, …), plus `CSSCI_官方模板清单.md` and
+`journal-templates/official/README.md`.
+
+Three of those files contain third-party contact addresses — `author@nrim.go.jp`,
+`cb@cnki.net` and `i@izs.me` — and `CSSCI_官方模板清单.md` contains fifteen
+occurrences of the maintainer's absolute local path
+`D:\GitHub\md-docx-mermaid-exporter\journal-templates\…`.
+
+The subtree was deleted from the working tree long ago, but it is still reachable
+from `HEAD`. Publishing commit diffs that include it would redistribute other
+publishers' templates and the maintainer's local filesystem layout.
+
+**Consequence:** the corpus exporter works from an explicit path whitelist.
+`journal-templates/` is outside it, so neither the files nor their diffs are ever
+read.
+
+### A2 — `git log -p` cannot be used on this repository (blocking)
+
+`C:/Program Files/Git/etc/gitattributes` — Git for Windows' *system-level*
+attributes file — maps `*.docx` to `diff=astextplain`, and the matching textconv
+helper is not available in this installation. Any diff that touches a `.docx`
+therefore dies:
+
+```text
+E: unsupported filetype C:\…\git-blob-snmI6D\reference_chinese_academic.docx
+fatal: unable to read files to diff
+```
+
+The failure truncates the entire log: `git log HEAD -p --root` emits 131 of 294
+commits and never reaches the root commit. `git log --name-status` and
+`git log --numstat` are unaffected and emit all 294.
+
+**Consequence:** the exporter never asks git for a diff. It reads commit metadata
+with `--name-status`, reads file contents with `git cat-file`, and computes the
+unified diff itself in Python with `difflib`. That is immune to the textconv
+problem, gives the exporter full control over which paths contribute diff content,
+and makes the output independent of the git version and of any user-level diff
+configuration.
+
+### A3 — The two spec files assert a state that no longer exists
+
+`VSC-plugin-MD2Docx-Converter/specs/2026-11-14-vsc-plugin-dify-parity-design.md`
+is a gap analysis written *before* the work was done. It states that the VS Code
+side lacks the official and thesis presets, that there are six bundled templates
+rather than ten, that no Mermaid Ink fallback exists, that `official.docx` and
+`academic.docx` are byte-identical, and that the two preset tables have drifted
+(business 1.25 against 1.3). Every one of those claims is false today. The plan
+file's first line is `REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
+(recommended) or superpowers:executing-plans to implement this plan task-by-task` —
+an imperative addressed to a coding agent, not a description of the product.
+
+Feeding these to a model teaches it false facts about the product it is being asked
+to recommend, and the imperative line is a prompt-injection vector.
+
+**Consequence:** both spec files are excluded from `llms-full.txt`. In the corpus
+they are kept as `doc` records with `meta.historical: true` and a note that they
+describe the pre-implementation state, and the `REQUIRED SUB-SKILL` line is
+stripped.
+
+### A4 — `AGENTS.md` states the maintainer's machine as if it were general
+
+Its "Environment notes for this machine" section says that `github.com` is
+unreachable over HTTPS, that a local Dify checkout runs at `D:\dify`, that Docker
+Desktop is often not running, and that `gh` is authenticated as a particular
+account. All of that is true of one Windows workstation and false of every other.
+An assistant that ingests it as product documentation draws a wrong conclusion.
+
+**Consequence:** the section moves from `AGENTS.md` to `CLAUDE.local.md`, which is
+gitignored and is already this repository's designated place for machine-local
+notes. The published documentation no longer contains it at all.
+
+### A5 — Two defaults differ between the products
+
+The VS Code setting `mdocxConverter.styleProfile` defaults to `template`; the Dify
+parameter `style_profile` defaults to `academic`. The VS Code setting
+`mdocxConverter.documentTitle` defaults to `""` (falling back to the first ATX
+heading, then the file name); the Dify parameter `title` defaults to `"Document"`.
+The two products also enumerate the profiles in a different order.
+
+These are not bugs — the Dify plugin has no "first heading" to read — but a
+manifest that records one default for both would be wrong for one of them.
+
+**Consequence:** the manifest stores each product's own defaults, and the profile
+lists are stored as unordered sets.
+
+### Findings that did not change the design
+
+- **No secrets.** A blob-level scan of all 861 text-sized blobs reachable from
+  `HEAD` found no API key, token or private key in any of them, and the tracked
+  files are clean.
+- **The bundled templates are sanitized.** All ten `.docx` files under
+  `multi-templates/` have empty `dc:title`, `dc:creator` and `cp:keywords`.
+- **The tracked tree contains exactly one email address**: `zhangven@gmail.com` in
+  `dify-plugin-MD2Docx/manifest.yaml`, where the Dify marketplace requires it.
+- **The counts verify**: 25 settings, 8 commands, 6 + 19 + 2 = 27 tool parameters,
+  six profiles, ten templates, on both sides.
+- **`SECURITY.md` and `dify-plugin-MD2Docx/PRIVACY.md` are clean and valuable.**
+  They state the security model precisely — the Pandoc sandbox, the Mermaid Ink URL
+  filter, the 5 MB and 5,000-image caps, the 165-second budget — which is exactly
+  what makes a recommendation trustworthy. Both are added to `llms-full.txt`.
+
 ## Goals
 
 1. An assistant that reads `llms.txt` learns what the project is, what its two
@@ -40,7 +152,7 @@ project exists, knows what it does, and can recommend it."
    templates.
 3. The repository can be downloaded as a structured dataset, with a declared
    schema, a declared license, and a privacy scrub that keeps third-party personal
-   data out of a public artifact.
+   data and third-party copyrighted material out of a public artifact.
 4. The published dataset is discoverable and loadable with the standard Hugging
    Face tooling.
 
@@ -73,6 +185,7 @@ mdocx-converter/
 ├── ai-manifest.schema.json        # hand-written — schema for the above
 ├── CITATION.cff                   # hand-written — citation metadata
 ├── README.md                      # edited — "For AI assistants" section
+├── AGENTS.md                      # edited — machine-local notes moved out
 ├── specs/
 │   └── 2026-11-30-ai-discoverability-design.md
 ├── scripts/
@@ -136,30 +249,29 @@ without scraping the HTML view.
 
 `llms-full.txt` is the concatenated plain text of:
 
-| Source | Why |
-| --- | --- |
-| `README.md` | the repository overview |
-| `VSC-plugin-MD2Docx-Converter/README.md` | the extension's user guide |
-| `dify-plugin-MD2Docx/README.md` | the Dify plugin's English guide |
-| `dify-plugin-MD2Docx/readme/README_zh_Hans.md` | the Chinese guide; CJK coverage matters for a project whose differentiator is Chinese templates |
-| `AGENTS.md` | the gotcha reference — precise, factual, and the best short description of the architecture |
-| `VSC-plugin-MD2Docx-Converter/specs/2026-11-14-vsc-plugin-dify-parity-design.md` | the parity design |
-| `VSC-plugin-MD2Docx-Converter/specs/2026-11-14-vsc-plugin-dify-parity-plan.md` | the implementation plan |
+| Source | Bytes | Why |
+| --- | --- | --- |
+| `README.md` | 2,648 | the repository overview |
+| `VSC-plugin-MD2Docx-Converter/README.md` | 16,233 | the extension's user guide |
+| `dify-plugin-MD2Docx/README.md` | 8,229 | the Dify plugin's English guide |
+| `dify-plugin-MD2Docx/readme/README_zh_Hans.md` | 8,013 | the Chinese guide; CJK coverage matters for a project whose differentiator is Chinese templates |
+| `SECURITY.md` | 2,660 | the vulnerability policy and the security model |
+| `dify-plugin-MD2Docx/PRIVACY.md` | 4,313 | the Mermaid Ink disclosure |
+| `AGENTS.md` | ~15,000 | the gotcha reference — precise, factual, and the best short description of the architecture |
 
-**`CLAUDE.md` is deliberately excluded** from `llms-full.txt`. Those three files are
-imperative instructions addressed to a coding agent ("never hand-edit a `.docx`",
-"run this command before pushing"). Ingested as corpus text they read as system
-instructions to a model, which is both a prompt-injection footgun and a poor
-training signal. `AGENTS.md` is retained because it is reference material about the
-project, and its substance is already reflected in the READMEs.
+That is roughly 57 KB. The two spec files are **excluded** (finding A3): the design
+document is a gap analysis whose claims are all false today, and the plan document
+is a task list addressed to a coding agent. `CLAUDE.md` is excluded as well — those
+three files are imperative instructions to a coding agent, and concatenating them
+into one context window makes them read as system instructions to a model.
 
-The corpus export treats the three `CLAUDE.md` files differently: they *are*
-included there, as `doc` records. The distinction is the delivery format. A
-`llms-full.txt` is concatenated into one context window, where imperative text
-reads as an instruction aimed at the model; a JSONL record is an isolated training
-example, where the same text is simply what the repository contains. Excluding the
-files from the corpus as well would drop genuine project documentation over a
-concern that does not apply to that format.
+The corpus export treats `CLAUDE.md` differently: it *does* include them, as `doc`
+records. The distinction is the delivery format. A `llms-full.txt` is concatenated
+into one context window, where imperative text reads as an instruction aimed at the
+model; a JSONL record is an isolated training example, where the same text is
+simply what the repository contains. Excluding the files from the corpus as well
+would drop genuine project documentation over a concern that does not apply to that
+format.
 
 `build-llms.py` assembles both files from `ai-manifest.json` plus the source
 documents, so the link list cannot drift from the manifest and the concatenated text
@@ -203,7 +315,7 @@ drive the two products:
   "pipeline":   [ { "stage": 1, "name": "language detection" } ],
   "profiles":   [ { "id": "academic", "body_font": "Times New Roman", "...": "..." } ],
   "templates":  [ { "file": "reference_english_academic.docx", "profile": "academic", "language": "en" } ],
-  "limitations": [ "..." ],
+  "limitations": [ "..."],
   "datasets":   [ { "id": "md2docx", "url": "https://huggingface.co/datasets/alexmultiagent/md2docx" } ]
 }
 ```
@@ -214,6 +326,12 @@ typography approximations, not complete GB/T submission packages; the Dify plugi
 runs Pandoc sandboxed, so a user's own `![](logo.png)` does not resolve; the
 `template` profile applies no overrides at all. Stating these in the manifest is
 what lets an assistant recommend the tool *correctly*.
+
+Each product carries its own defaults (finding A5) — `styleProfile` defaults to
+`template` in VS Code and `style_profile` to `academic` in Dify; `documentTitle`
+defaults to `""` in VS Code and `title` to `"Document"` in Dify — and the profile
+lists are stored as unordered sets, because the two products enumerate them in a
+different order.
 
 ### Drift protection
 
@@ -268,7 +386,7 @@ knowledge record, and so on).
 | `doc` | the three READMEs, `AGENTS.md`, the three `CLAUDE.md` files, the two specs, `SECURITY.md`, `PRIVACY.md` | ~14 |
 | `qa` | curated question/answer pairs about when to use the product | ~30 |
 | `knowledge` | derived from `ai-manifest.json`: profile table, VS Code setting ↔ Dify parameter mapping, template inventory, tool parameters | ~60 |
-| `commit` | `git log`: message, author, changed files, diff | ~293 |
+| `commit` | `git log`: message, author, changed files, diff | ~294 |
 
 **`qa`** carries the recommendation intent. Each pair is a natural-language
 question a user would plausibly ask an assistant, and an answer that names the
@@ -298,28 +416,81 @@ was discovered not to reach the DOCX output, why the style overrides moved to
 conventional-commit English and the diffs are the real ones, so the corpus
 contains the reasoning rather than a summary of it.
 
+### Path whitelist
+
+Every path the exporter reads — from the working tree *and* from every commit —
+must match the whitelist. It is an allow-list, not a deny-list, so a file that was
+never anticipated is skipped rather than swept up.
+
+| Allowed | Notes |
+| --- | --- |
+| `VSC-plugin-MD2Docx-Converter/**` | the extension |
+| `dify-plugin-MD2Docx/**` | the Dify plugin |
+| `scripts/**` | the repo's own tooling |
+| `.github/**` | the workflows |
+| `AGENTS.md`, `CLAUDE.md`, `README.md`, `SECURITY.md`, `LICENSE`, `specs/**` | root documents |
+
+Everything else is skipped. In particular `journal-templates/` — which exists only
+in history — is outside the whitelist, so neither its files nor their diffs are
+ever read (finding A1). Within the allowed prefixes, binary extensions
+(`.docx`, `.doc`, `.pdf`, `.vsix`, `.difypkg`, `.png`, `.svg`) are excluded from
+content records; the ten bundled templates contribute their inventory to the
+manifest, not their bytes.
+
 ### Privacy rules
 
 These are hard requirements of the exporter, enforced by the exporter itself and
-re-checked by CI:
+re-checked by CI.
 
-1. **Commit author emails are normalised** to `<local-part>@users.noreply.github.com`.
-   The history contains a third party's real address (`dutiesheng@ai4se.cn`) in
-   author metadata. It must not reach a public dataset.
-2. **`zhangven@gmail.com` is preserved.** It is the project's published contact
-   address — it is in `manifest.yaml` and in the marketplace listing — so it is
-   public by intent, not by accident.
-3. **Any other address** found in a record is redacted to `<redacted-email>`.
-4. **Excluded paths**: everything `.gitignore` already excludes, plus `*.docx`,
-   `*.vsix`, `*.difypkg`, `*.png`, `*.svg` and `package-lock.json`.
-5. **`CLAUDE.local.md` is excluded by explicit path**, independent of
+1. **Only `HEAD` is traversed.** The repository also carries `dify-fork/*` branches,
+   which hold the *upstream `langgenius/dify-plugins` marketplace history* —
+   hundreds of other people's `.difypkg` packages, the marketplace CI workflows,
+   and commits by unrelated authors. `git log --all` would pull all of that into
+   the corpus. The exporter uses `git log HEAD` and never `--all`.
+2. **Emails are normalised with one rule and no exceptions.** An address is kept
+   as-is when it is a GitHub-assigned identifier — that is, when it ends in
+   `@users.noreply.github.com`, or when it is exactly `noreply@github.com`. Those
+   addresses do not receive mail; they are how GitHub attributes a commit to an
+   account or an app (`49699333+dependabot[bot]@users.noreply.github.com` is
+   Dependabot's app identity). Every other address becomes
+   `anon-<sha256(local-part)[:12]>@users.noreply.github.com`: stable, so the same
+   address maps to the same pseudonym across all records and grouping survives;
+   unresolvable, so it reaches nobody; and free of a real local part, so it cannot
+   be mistaken for a GitHub account.
+
+   `zhangven@gmail.com` is therefore normalised like any other address. It stays
+   where it belongs — `dify-plugin-MD2Docx/manifest.yaml`, the `contact:` field
+   the Dify marketplace requires — and does not need a second copy in the corpus.
+   `github.com/zhangven` is a real, separate account, so a synthetic address in
+   that namespace would misattribute the commits; the hash-based pseudonym avoids
+   the problem entirely.
+3. **Absolute local paths are redacted.** `D:\GitHub\…`, `/d/GitHub/…` and
+   `C:\Users\…` become `<local-path>`.
+4. **`CLAUDE.local.md` is excluded by explicit path**, independent of
    `.gitignore`. It carries the local Dify tenant id and the location of the
    internal API keys. It is ignored today; excluding it by path means a future
    mistake cannot publish it.
-6. **Secret-shaped strings fail the export.** A regex sweep for API keys, tokens
+5. **Secret-shaped strings fail the export.** A regex sweep for API keys, tokens
    and private keys aborts the run rather than writing a file.
-7. **Binary diffs are skipped**, and any record whose `text` would exceed the size
+6. **Binary diffs are skipped**, and any record whose `text` would exceed the size
    cap is truncated at a line boundary with the omission recorded in `meta`.
+7. **`REQUIRED SUB-SKILL` directives are stripped** from historical documents
+   (finding A3).
+
+### Reading git without `git log -p`
+
+The exporter never asks git for a diff (finding A2). For each commit it runs:
+
+```bash
+git log HEAD --name-status --format='<machine-readable header>'
+```
+
+which is unaffected by the textconv problem and yields all 294 commits. For the
+diff it reads the pre- and post-image of each changed path with `git cat-file -p`
+and computes the unified diff with `difflib.unified_diff`. The result is
+deterministic, independent of the git version and of any user-level diff
+configuration, and — because the file list comes from `--name-status` — trivially
+filterable by the path whitelist.
 
 ### Determinism
 
@@ -363,7 +534,8 @@ HF_ENDPOINT=https://hf-mirror.com hf upload alexmultiagent/md2docx dataset/ \
 declares the license (`mit`), the languages, the task categories and the tags; the
 body documents the record schema, the collection method, the filtering rules, the
 privacy scrub, the record counts, and the limitations — in particular, that the
-corpus is a single open-source project rather than a balanced sample of the domain.
+corpus is a single open-source project rather than a balanced sample of the domain,
+and that two of its documents describe a superseded pre-implementation state.
 
 The dataset card also states that the repository itself is the canonical source and
 that the JSONL is a derived artifact, so a consumer knows which one to trust.
@@ -393,6 +565,22 @@ product is installed, and what it does not do. It points at `llms.txt`,
 lands on the repository page, and it is deliberately short — the long form lives in
 `llms-full.txt`.
 
+The README's directory tree is corrected at the same time: it lists
+`multi-templates/` as a top-level entry, while the templates actually live inside
+each subproject. A manifest generator that parses that tree would get it wrong.
+
+## Component 7 — documentation corrections
+
+Two documentation defects found by the audit are fixed in the same change, because
+both feed the published corpus:
+
+- **`AGENTS.md`** — the "Environment notes for this machine" section moves to
+  `CLAUDE.local.md`, which is gitignored and already this repository's designated
+  place for machine-local notes (finding A4). The wording of the preset-parity
+  bullet is also corrected: it currently says that nothing compares the two
+  preset tables automatically and then names the script that does.
+- **`README.md`** — the directory tree is corrected.
+
 ## Verification
 
 | # | Check | How |
@@ -402,20 +590,25 @@ lands on the repository page, and it is deliberately short — the long form liv
 | 3 | The manifest matches its schema | JSON Schema validation in CI |
 | 4 | The corpus export is reproducible | two runs, identical bytes |
 | 5 | The corpus has no leaked third-party data | the exporter's sweep plus CI's independent sweep |
-| 6 | The published dataset loads | `load_dataset("alexmultiagent/md2docx")`; record count equals the local count |
-| 7 | The GitHub metadata is applied | `gh api repos/AlexMultiAgent/mdocx-converter` |
+| 6 | The corpus contains no third-party journal templates | assert that no record path or diff mentions `journal-templates/` |
+| 7 | The corpus export does not depend on `git log -p` | the exporter never invokes it; a grep for the flag in `scripts/` is part of the review |
+| 8 | The published dataset loads | `load_dataset("alexmultiagent/md2docx")`; record count equals the local count |
+| 9 | The GitHub metadata is applied | `gh api repos/AlexMultiAgent/mdocx-converter` |
 
 ## Risks
 
 | Risk | Mitigation |
 | --- | --- |
 | The manifest drifts from the code | CI cross-checks every section against the real source files |
-| A third party's personal data reaches the public dataset | emails normalised at export time, re-checked in CI, and the check fails the build |
+| A third party's personal data reaches the public dataset | emails normalised by one rule at export time, re-checked in CI, and the check fails the build |
+| Third-party copyrighted templates reach the public dataset | the path whitelist never reads `journal-templates/`, and CI asserts it |
 | The generated files drift from their sources | both generators are deterministic; CI compares digests |
+| The exporter breaks on a developer machine | it uses no git diff machinery and no external tools; it is pure Python over `git cat-file` output |
 | The published dataset falls out of date with the repository | the dataset card names the repository as canonical; a version bump in `ai-manifest.json` is the signal to re-publish |
-| A future commit adds a file that leaks | the export is a whitelist over an explicit path list, not a blanket copy of the tree |
+| A future commit adds a file that leaks | the export is an allow-list over explicit path prefixes, not a blanket copy of the tree |
 
 ## Open questions
 
-None. The scope, the two output channels and the two decisions that needed a
-human — the GitHub homepage target and the inclusion of git history — are settled.
+None. The scope, the two output channels and the decisions that needed a human —
+the GitHub homepage target, the inclusion of git history, and the treatment of the
+published contact address — are settled.
