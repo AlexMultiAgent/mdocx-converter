@@ -135,6 +135,21 @@ def test_a_placeholder_under_users_is_not_redacted():
     assert scrub.scrub_local_paths(text) == text
 
 
+def test_a_path_written_as_json_is_redacted():
+    # A Windows path inside a JSON snippet carries doubled backslashes. A rule
+    # that expects a single separator misses every such path, and the
+    # maintainer's layout ships with it.
+    text = '"paperifyMd.referenceDocx": "D:\\\\GitHub\\\\md-docx-mermaid-exporter\\\\journal-templates\\\\a.docx"'
+    result = scrub.scrub_local_paths(text)
+    assert 'md-docx-mermaid-exporter' not in result
+    assert result == '"paperifyMd.referenceDocx": "<local-path>"'
+
+
+def test_a_doubled_placeholder_under_users_is_not_redacted():
+    text = 'C:\\\\Users\\\\<UserName>\\\\AppData'
+    assert scrub.scrub_local_paths(text) == text
+
+
 def test_a_placeholder_under_github_is_still_redacted():
     text = 'D:\\GitHub\\<something>'
     assert scrub.scrub_local_paths(text) == '<local-path>'

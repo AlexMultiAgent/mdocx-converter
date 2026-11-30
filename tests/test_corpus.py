@@ -1,10 +1,20 @@
 import os
+import re
 import subprocess
 
 from aiassets import corpus
 from aiassets import sources
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# A Windows path may be written with single or doubled backslashes, so the
+# check looks for the shape rather than for one spelling.  A `<…>` segment is
+# a documentation placeholder and stays.
+LOCAL_PATH_SHAPE = re.compile(
+    r"[A-Za-z]:[\\/]+GitHub[\\/]+"
+    r"|[A-Za-z]:[\\/]+Users[\\/]+(?!<)"
+    r"|/[dD]/GitHub[\\/]+"
+)
 
 
 def manifest():
@@ -71,7 +81,7 @@ def test_the_tree_records_are_scrubbed():
     records = corpus.build_tree_records(REPO_ROOT, manifest())
     for record in records:
         assert 'zhangven@gmail.com' not in record['text']
-        assert 'D:\\GitHub' not in record['text']
+        assert not LOCAL_PATH_SHAPE.search(record['text'])
 
 
 def test_a_scrubbed_record_says_so():
@@ -161,7 +171,7 @@ def test_the_history_records_never_carry_the_journal_templates():
 def test_the_history_records_never_carry_a_local_path():
     records = corpus.build_history_records(REPO_ROOT)
     for record in records:
-        assert 'D:\\GitHub' not in record['text']
+        assert not LOCAL_PATH_SHAPE.search(record['text'])
 
 
 def test_a_commit_that_covers_nothing_is_skipped():

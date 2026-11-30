@@ -58,7 +58,11 @@ EXCLUDED_DIRECTORIES = (
 # The AI assets this repository grew in 2026 are machinery, not product: they
 # are generated files, and their own source is full of the strings the
 # scrubber rewrites -- a test assertion would be published with a false
-# expectation. The product's own tooling and its own design documents stay.
+# expectation.  The two design documents at the root of the repository are
+# excluded for the same reason: they quote the third-party addresses and the
+# name of the excluded subtree, so the scrubber would rewrite their sentences
+# into pseudonyms and they would no longer say what they say.  The product's
+# own tooling and the product's own design documents stay.
 EXCLUDED_PATHS = (
     'llms.txt',
     'llms-full.txt',

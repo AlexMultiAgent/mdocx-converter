@@ -42,9 +42,15 @@ SSH_USER_NAMES = ('git', 'ssh')
 
 # A path under `Users\` whose next segment is a `<…>` placeholder is a
 # documentation example, not the maintainer's layout, so it is left alone.
+#
+# The separator is a run, not a single character: a Windows path that appears
+# inside a JSON snippet is written with doubled backslashes, and a rule that
+# expects one separator misses every such path.  `(?![\\/])` keeps the run
+# maximal -- without it the engine gives a separator back and the placeholder
+# guard below is applied to the wrong character.
 LOCAL_PATH_RE = re.compile(
-    r"[A-Za-z]:[\\/](?:Users[\\/](?!<)|GitHub[\\/])[^\s\"'`,;)\]:]*"
-    r"|/[dD]/GitHub/[^\s\"'`,;)\]:]*"
+    r"[A-Za-z]:[\\/]+(?:Users[\\/]+(?![\\/])(?!<)|GitHub[\\/]+)[^\s\"'`,;)\]:]*"
+    r"|/[dD]/GitHub[\\/]+[^\s\"'`,;)\]:]*"
 )
 
 AGENT_DIRECTIVE_RE = re.compile(
