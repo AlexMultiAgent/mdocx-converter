@@ -103,7 +103,17 @@ python -m pytest tests/ -v                                     # the root test s
   `alexmultiagent/md2docx`; a push that outruns the upload points every
   assistant at a dataset that is not there yet.
 - **The corpus has to be regenerated after any change that the corpus can
-  see**, and the gate has to pass, before the tree is pushed.
+  see, and the gate has to pass, before the tree is pushed.**
+- **Regenerating the corpus and committing it are two separate commits.**
+  Commit the source change, *then* run `export-corpus.py`, then commit the
+  regenerated `dataset/` on its own. The corpus records every commit that
+  touches a whitelisted path — including the one that regenerates it — so the
+  commit carrying the corpus must touch **only** `dataset/`, which is outside
+  the whitelist and therefore invisible to the corpus. That is what makes it a
+  fixed point: CI regenerates on top of it and gets identical bytes. Fold the
+  regeneration into the source commit and CI fails with
+  `dataset/mdocx-corpus.jsonl is stale` — the checkout holds a commit the
+  committed corpus never saw.
 
 ## Template sync workflow (one-way, VSC → Dify)
 
