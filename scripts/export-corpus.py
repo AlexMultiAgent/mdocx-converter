@@ -113,6 +113,15 @@ from datasets import load_dataset
 dataset = load_dataset("alexmultiagent/md2docx", split="train")
 ```
 
+## Citation
+
+Cite the repository rather than this export — the export is a derived
+artifact. The repository carries a `CITATION.cff`:
+
+```
+https://github.com/AlexMultiAgent/mdocx-converter/blob/main/CITATION.cff
+```
+
 ## Limitations
 
 * This is a single open-source project, not a balanced sample of the domain.
