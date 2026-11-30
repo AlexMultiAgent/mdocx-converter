@@ -1,0 +1,8 @@
+# The generated AI assets are byte-exact artifacts. A line-ending conversion
+# on checkout would make `scripts/check-ai-assets.py` report a difference that
+# is not there, so these paths are stored and checked out verbatim.
+ai-manifest.json -text
+llms.txt -text
+llms-full.txt -text
+dataset/mdocx-corpus.jsonl -text
+dataset/DATASET_CARD.md -text

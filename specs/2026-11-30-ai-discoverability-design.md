@@ -464,7 +464,17 @@ never anticipated is skipped rather than swept up.
 | `dify-plugin-MD2Docx/**` | the Dify plugin |
 | `scripts/**` | the repo's own tooling |
 | `.github/**` | the workflows |
-| `AGENTS.md`, `CLAUDE.md`, `README.md`, `SECURITY.md`, `LICENSE`, `specs/**` | root documents |
+| `AGENTS.md`, `CLAUDE.md`, `README.md`, `SECURITY.md`, `LICENSE`, `CITATION.cff`, `ai-manifest.json` | root documents |
+
+Inside the allowed prefixes a second list applies. `package-lock.json`, the
+AI-asset machinery (`scripts/aiassets/`, the three `scripts/build-*.py`
+scripts, `scripts/export-corpus.py`, `scripts/check-ai-assets.py`,
+`scripts/ai-manifest.curated.json`), the root `specs/` and the root `tests/`
+are excluded. The root `specs/` documents are excluded because they quote the
+third-party addresses and the name of the excluded subtree, so the scrubber
+would rewrite their sentences into pseudonyms and they would no longer say
+what they say; the product's own design documents under
+`VSC-plugin-MD2Docx-Converter/specs/` stay.
 
 Everything else is skipped. In particular `journal-templates/` — which exists only
 in history — is outside the whitelist, so neither its files nor their diffs are
@@ -489,10 +499,17 @@ re-checked by CI.
    addresses do not receive mail; they are how GitHub attributes a commit to an
    account or an app (`49699333+dependabot[bot]@users.noreply.github.com` is
    Dependabot's app identity). Every other address becomes
-   `anon-<sha256(local-part)[:12]>@users.noreply.github.com`: stable, so the same
+   `anon-<sha256(address)[:12]>@users.noreply.github.com`: stable, so the same
    address maps to the same pseudonym across all records and grouping survives;
    unresolvable, so it reaches nobody; and free of a real local part, so it cannot
-   be mistaken for a GitHub account.
+   be mistaken for a GitHub account. The digest is unsalted, because CI
+   regenerates the corpus and compares the bytes.
+
+   One *shape* is exempt: the authority of an SSH remote. The local part has to
+   be exactly `git` or `ssh`, and the address has to be followed by `:` (an
+   scp-style path) or `/` (a URL path). So `git@github.com:owner/repo` and
+   `ssh://git@host/path` survive, while `real@mail.com:owner/repo` and
+   `user@corp.com:8080/path` do not.
 
    `zhangven@gmail.com` is therefore normalised like any other address. It stays
    where it belongs — `dify-plugin-MD2Docx/manifest.yaml`, the `contact:` field
@@ -501,7 +518,10 @@ re-checked by CI.
    that namespace would misattribute the commits; the hash-based pseudonym avoids
    the problem entirely.
 3. **Absolute local paths are redacted.** `D:\GitHub\…`, `/d/GitHub/…` and
-   `C:\Users\…` become `<local-path>`.
+   `C:\Users\…` become `<local-path>`. The separator is a run rather than a
+   single character, so a path written as JSON — `D:\\GitHub\\…` — is redacted
+   too. A path whose next segment is a `<…>` placeholder stays, because that
+   is a documentation example and not the maintainer's layout.
 4. **`CLAUDE.local.md` is excluded by explicit path**, independent of
    `.gitignore`. It carries the local Dify tenant id and the location of the
    internal API keys. It is ignored today; excluding it by path means a future
@@ -518,15 +538,19 @@ re-checked by CI.
 The exporter never asks git for a diff (finding A2). For each commit it runs:
 
 ```bash
-git log HEAD --name-status --format='<machine-readable header>'
+git log HEAD --raw --root --no-abbrev --format='<machine-readable header>'
 ```
 
-which is unaffected by the textconv problem and yields all 294 commits. For the
-diff it reads the pre- and post-image of each changed path with `git cat-file -p`
-and computes the unified diff with `difflib.unified_diff`. The result is
-deterministic, independent of the git version and of any user-level diff
-configuration, and — because the file list comes from `--name-status` — trivially
-filterable by the path whitelist.
+which is unaffected by the textconv problem and yields every commit of `HEAD`.
+For the diff it reads the pre- and post-image of each changed path with
+`git cat-file --batch` and computes the unified diff with
+`difflib.unified_diff`. The result is deterministic, independent of the git
+version and of any user-level diff configuration, and — because the file list
+comes from `--raw` — trivially filterable by the path whitelist.
+
+The header is terminated with an explicit `\x1d` rather than a newline: the
+commit *body* may span several lines, and a newline would cut the header short
+and drop the commit without a word.
 
 ### Determinism
 
