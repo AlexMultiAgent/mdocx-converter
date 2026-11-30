@@ -1,5 +1,5 @@
 # CLAUDE.md
-<!-- last_updated: 2026-11-18 -->
+<!-- last_updated: 2026-11-30 -->
 
 Monorepo for **MD2Docx Converter** — tools that export Markdown to Word documents with templates, Mermaid diagram rendering, and style presets.
 
@@ -10,8 +10,11 @@ Monorepo for **MD2Docx Converter** — tools that export Markdown to Word docume
 | `VSC-plugin-MD2Docx-Converter/` | VS Code extension — right-click `.md` → export DOCX |
 | `dify-plugin-MD2Docx/` | Dify Tool plugin — `md_to_docx` / `md_to_docx_advanced` / `mermaid_converter` in Dify workflows |
 | `scripts/` | `sync-templates.sh` (VSC → Dify template copy), `check-preset-parity.py` (preset drift gate) and `aiassets/` (the AI-asset generators) |
-| `VSC-plugin-MD2Docx-Converter/specs/` | The parity design and implementation plan that produced the shared preset table |
+| `tests/` | The root test suite for the AI-asset generators — **not** the plugin suites, which live under each plugin |
 | `dataset/` | The generated JSONL training corpus and its dataset card |
+| `VSC-plugin-MD2Docx-Converter/specs/` | The parity design and implementation plan that produced the shared preset table |
+
+Root files worth knowing: `pytest.ini` (`testpaths = tests`) and `requirements-dev.txt` (`pytest`, `PyYAML`) belong to the root suite; **each plugin also has its own `requirements-dev.txt`**, so `pip install -r requirements-dev.txt` resolves to whichever directory you are in. `.gitattributes` pins `ai-manifest.json`, `llms*.txt` and `dataset/*` to `-text`, because a line-ending conversion would make the drift gate report a difference that is not there.
 
 Each subdirectory has its own `CLAUDE.md` with architecture details and build commands. `AGENTS.md` at the repo root is the gotcha cheat sheet — read it before changing either plugin. `CLAUDE.local.md` holds the machine-local notes (the local Dify instance, the Git Bash `docker` path quirks); it is gitignored, so never commit it.
 
@@ -44,7 +47,7 @@ cd VSC-plugin-MD2Docx-Converter && npm run compile && cd ..
 python scripts/check-preset-parity.py       # CI gate: fail when the two preset tables drift
 
 # AI assets (from the repo root) — the VS Code side has to be compiled first
-pip install -r requirements-dev.txt         # pytest + PyYAML
+pip install -r requirements-dev.txt         # the ROOT one (pytest + PyYAML), not the Dify plugin's
 python scripts/build-ai-manifest.py         # → ai-manifest.json
 python scripts/build-llms.py                # → llms.txt, llms-full.txt
 python scripts/export-corpus.py             # → dataset/mdocx-corpus.jsonl, dataset/DATASET_CARD.md
@@ -60,7 +63,7 @@ The Dify `.difypkg` cannot be built with the `dify-plugin` CLI — it is not on 
 ## Releasing
 
 - **VS Code extension**: `npm run package` → `.vsix` in `VSC-plugin-MD2Docx-Converter/`. Publishing is **automated**: `.github/workflows/publish.yml` fires on a `v*` tag push, re-runs the unit tests and the real-Pandoc E2E exports, builds the VSIX, publishes it through Marketplace **Trusted Publishing** (`npx @vscode/vsce@4.1.1 publish --oidc` — no PAT is stored anywhere), and attaches the same VSIX to a GitHub Release. The publisher's Trusted Publishing policy must name this repository and this workflow file. The workflow refuses to publish unless the tag equals the extension version **and** `dify-plugin-MD2Docx/manifest.yaml` carries the same version — the two products share one version line, so a tag that moved only one of them would ship a VSIX whose plugin counterpart does not exist. Historical tags: `v0.1.0` and `v0.4.0` carry one, 0.2.0, 0.3.0 and 0.4.1 shipped untagged. **0.5.2 is the current version** — 0.5.0 was published on 2026-11-18, and the Marketplace rejects a republished version number, so every release needs a higher one. The release notes are the `### Changes in <version>` section of the extension README, not the root one: the release job runs with the extension directory as its working directory, so that is the file the workflow reads.
-- **Dify plugin**: a `.difypkg` committed to `AlexMultiAgent/md2docx/` in the `AlexMultiAgent/dify-plugins` fork, pulled into upstream with a PR. One version-update PR = one `.difypkg` file. **The manifest version must be incremented** — the marketplace keys a release by it and rejects a resubmission that reuses or lowers the version. 0.5.0 is published; the next submission has to carry a higher manifest version. The rules are in `dify-plugin-MD2Docx/CLAUDE.md`.
+- **Dify plugin**: a `.difypkg` committed to `AlexMultiAgent/md2docx/` in the `AlexMultiAgent/dify-plugins` fork, pulled into upstream with a PR. One version-update PR = one `.difypkg` file. **The manifest version must be incremented** — the marketplace keys a release by it and rejects a resubmission that reuses or lowers the version. **The marketplace carries 0.5.2** — that is the version inside the `.difypkg` at `AlexMultiAgent/md2docx/` in `langgenius/dify-plugins`, so the next submission needs **0.5.3 or higher**. The rules are in `dify-plugin-MD2Docx/CLAUDE.md`.
 - ⚠️ **Both products share one version line.** `VSC-plugin-MD2Docx-Converter/package.json` and `dify-plugin-MD2Docx/manifest.yaml` carry the **same** version, and a release bumps both. The unified line starts at **0.5.0** (2026-11-18), skipping the previously planned 0.4.2 and 0.0.6; **0.5.2** is what `package.json` and `manifest.yaml` say now.
 
 ## Architecture
@@ -110,7 +113,9 @@ The repository publishes machine-readable descriptions of itself and a JSONL tra
 - **Everything published passes through `scripts/aiassets/scrub.py`**: a mailbox becomes a stable pseudonym, an absolute local path becomes `<local-path>`, and a secret-shaped string aborts the export.
 - **The corpus carries the git history**, read with `git log --raw` and `git cat-file --batch` and diffed with `difflib`. **Never use `git log -p` in this repository** — Git for Windows maps `*.docx` to a textconv driver that is not installed, and the command dies with `E: unsupported filetype`.
 - **The corpus is scoped by an allow-list** (`scripts/aiassets/corpus.py`). The `journal-templates/` subtree an early commit carried — other publishers' journal templates — is outside it, and so are the AI-asset scripts themselves. A commit that touches nothing the corpus covers is skipped entirely.
-- **The Hugging Face dataset must exist before the repository is pushed**: `ai-manifest.json` and `llms.txt` both link to `alexmultiagent/md2docx`, and a push that outruns the upload points every assistant at a dataset that is not there yet.
+- **The dataset is published** at `huggingface.co/datasets/alexmultiagent/md2docx` — public, 386 records, `cardData` parses. It has to be uploaded **before** a push that changes the corpus: `ai-manifest.json` and `llms.txt` both link to it, and a push that outruns the upload points every assistant at content that is not there yet. Re-upload after regenerating with
+  `hf upload alexmultiagent/md2docx dataset/DATASET_CARD.md README.md --repo-type dataset`.
+  ⚠️ **The card must land as `README.md`.** The Hub only renders a dataset card under that name; a file called `DATASET_CARD.md` is stored as an ordinary file, `cardData` comes back `null`, and the frontmatter (`license`, `language`, `task_categories`, `tags`) is silently dropped. The GitHub repository keeps the `DATASET_CARD.md` name. `task_categories` is validated against the Hub's official list — `text-to-text` is not on it.
 
 ## Git
 

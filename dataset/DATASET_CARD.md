@@ -117,4 +117,4 @@ https://github.com/AlexMultiAgent/mdocx-converter/blob/main/CITATION.cff
 | `qa` | 10 |
 | `test` | 23 |
 
-Total: 386 records, 3338286 bytes of JSONL.
+Total: 386 records, 3339919 bytes of JSONL.
