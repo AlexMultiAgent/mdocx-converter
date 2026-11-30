@@ -71,5 +71,12 @@ mdocx-converter/
 ├── dify-plugin-MD2Docx/            # Dify plugin (Python)
 │   └── multi-templates/             # the same 10 reference DOCX templates
 ├── scripts/                         # template sync and preset parity gates
+│   └── aiassets/                    # the AI-asset generators
+├── dataset/                         # the generated JSONL training corpus
 └── specs/                           # design documents
 ```
+
+`ai-manifest.json`, `llms.txt`, `llms-full.txt` and everything under
+`dataset/` are **generated** — rebuild them with `scripts/build-ai-manifest.py`,
+`scripts/build-llms.py` and `scripts/export-corpus.py` rather than editing
+them, and let `scripts/check-ai-assets.py` prove they are in sync.
