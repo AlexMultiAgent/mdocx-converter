@@ -29,6 +29,51 @@ def test_ssh_urls_are_not_treated_as_mailboxes():
     assert scrub.scrub_emails(text) == text
 
 
+def test_ssh_url_style_is_not_treated_as_mailboxes():
+    text = 'git clone ssh://git@github.com/owner/repo.git'
+    assert scrub.scrub_emails(text) == text
+
+
+def test_ssh_url_style_with_a_port_is_not_treated_as_mailboxes():
+    text = 'git clone ssh://git@ssh.github.com:443/owner/repo.git'
+    assert scrub.scrub_emails(text) == text
+
+
+def test_an_address_followed_by_a_colon_is_still_scrubbed():
+    text = 'reach out to zhangven@gmail.com: it is hidden'
+    result = scrub.scrub_emails(text)
+    assert 'zhangven@gmail.com' not in result
+    assert result.endswith(': it is hidden')
+
+
+def test_an_address_followed_by_a_colon_and_a_digit_is_still_scrubbed():
+    text = 'zhangven@gmail.com:5'
+    result = scrub.scrub_emails(text)
+    assert 'zhangven@gmail.com' not in result
+    assert result.endswith(':5')
+
+
+def test_an_address_inside_a_markdown_link_keeps_the_link():
+    text = '[zhangven@gmail.com](mailto:zhangven@gmail.com)'
+    result = scrub.scrub_emails(text)
+    assert result.startswith('[anon-')
+    assert '](mailto:anon-' in result
+    assert result.endswith(')')
+
+
+def test_one_address_maps_to_one_pseudonym_inside_a_markdown_link():
+    text = '[zhangven@gmail.com](mailto:zhangven@gmail.com)'
+    result = scrub.scrub_emails(text)
+    pseudonyms = [part.split('@')[0] for part in result.split('anon-')[1:]]
+    assert len(pseudonyms) == 2
+    assert pseudonyms[0] == pseudonyms[1]
+
+
+def test_the_bot_address_still_matches_as_one_address():
+    text = 'Signed-off-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>'
+    assert scrub.scrub_emails(text) == text
+
+
 def test_support_address_is_scrubbed():
     text = 'Signed-off-by: dependabot[bot] <support@github.com>'
     assert 'support@github.com' not in scrub.scrub_emails(text)
@@ -39,10 +84,32 @@ def test_local_paths_are_redacted():
     result = scrub.scrub_local_paths(text)
     assert '<local-path>' in result
     assert 'md-docx-mermaid-exporter' not in result
+    assert result == 'see `<local-path>` for details'
+
+
+def test_a_placeholder_under_users_is_not_redacted():
+    text = 'C:\\Users\\<UserName>\\AppData\\Local\\Temp\\mermaid-xxxxxx\\'
+    assert scrub.scrub_local_paths(text) == text
+
+
+def test_a_placeholder_under_github_is_still_redacted():
+    text = 'D:\\GitHub\\<something>'
+    assert scrub.scrub_local_paths(text) == '<local-path>'
+
+
+def test_a_local_path_stops_at_a_line_reference():
+    text = 'see D:\\GitHub\\x\\y.md:12 for details'
+    result = scrub.scrub_local_paths(text)
+    assert result == 'see <local-path>:12 for details'
 
 
 def test_git_bash_paths_are_redacted():
     assert 'mdocx-converter' not in scrub.scrub_local_paths('/d/GitHub/mdocx-converter/x.md')
+
+
+def test_a_git_bash_path_keeps_the_rest_of_the_line():
+    text = 'open /d/GitHub/mdocx-converter/x.md now'
+    assert scrub.scrub_local_paths(text) == 'open <local-path> now'
 
 
 def test_agent_directives_are_stripped():
@@ -50,10 +117,20 @@ def test_agent_directives_are_stripped():
     result = scrub.strip_agent_directives(text)
     assert 'REQUIRED SUB-SKILL' not in result
     assert '# Title' in result
+    assert result == '\n# Title\n'
+
+
+def test_a_stripped_directive_leaves_no_blank_line_behind():
+    text = 'REQUIRED SKILL: do it\n# Title\n'
+    assert scrub.strip_agent_directives(text) == '# Title\n'
 
 
 def test_find_secrets_reports_nothing_for_clean_text():
     assert scrub.find_secrets('nothing to see here') == []
+
+
+def test_find_secrets_ignores_a_word_that_ends_in_sk():
+    assert scrub.find_secrets('task-abcdefghijklmnopqrst') == []
 
 
 @pytest.mark.parametrize('sample', [
@@ -61,10 +138,20 @@ def test_find_secrets_reports_nothing_for_clean_text():
     'github_pat_11ABCDEFG0abcdefghijklmnop',
     'xoxb-1234567890-abcdefghijkl',
     'AKIAIOSFODNN7EXAMPLE',
+    'ASIAIOSFODNN7EXAMPLE',
     '-----BEGIN RSA PRIVATE KEY-----',
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----',
+    'hf_' + 'a' * 34,
+    'glpat-' + 'a' * 20,
+    'dckr_pat_' + 'a' * 20,
+    'npm_' + 'a' * 36,
 ])
 def test_find_secrets_reports_token_shapes(sample):
     assert scrub.find_secrets(sample)
+
+
+def test_find_secrets_reports_a_bare_api_key():
+    assert scrub.find_secrets('sk-' + 'a' * 32)
 
 
 def test_scrub_applies_every_rule():
