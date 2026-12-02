@@ -22,3 +22,6 @@ architecture.html
 .ruff_cache/
 .mypy_cache/
 .pytest_cache/
+
+# Scratch area for this repo own throwaway artifacts (git-ignored)
+tmp/
