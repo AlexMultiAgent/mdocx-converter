@@ -14,6 +14,7 @@ import os
 import socket
 import time
 import zlib
+from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
@@ -22,8 +23,23 @@ import requests
 # via the `MERMAID_INK_URL` env var (e.g. for self-hosted instances).
 MERMAID_INK_URL = os.environ.get("MERMAID_INK_URL", "https://mermaid.ink")
 
+
+def _read_plugin_version() -> str:
+    """The plugin version from the sibling `manifest.yaml`."""
+    manifest = Path(__file__).resolve().parent.parent / "manifest.yaml"
+    try:
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return "unknown"
+    for line in lines:
+        if line.startswith("version:"):
+            return line.split(":", 1)[1].strip().strip("\"'")
+    return "unknown"
+
+
+PLUGIN_VERSION = _read_plugin_version()
 PLUGIN_USER_AGENT = (
-    "md2docx-dify-plugin/0.5.0 "
+    f"md2docx-dify-plugin/{PLUGIN_VERSION} "
     "(+https://github.com/AlexMultiAgent/mdocx-converter)"
 )
 
@@ -206,10 +222,13 @@ def render_mermaid_via_api(
     it overrides the default (supporting self-hosted instances).
     Raises `requests.RequestException` on HTTP / network errors.
     """
-    base_url = api_url or MERMAID_INK_URL
+    base_url = MERMAID_INK_URL
     if api_url:
         # The name may have been re-pointed since the parameter was checked.
-        validate_api_url(api_url)
+        # The validator returns the trimmed URL; that is the one to use.
+        validated = validate_api_url(api_url)
+        if validated:
+            base_url = validated
     encoded = _encode_mermaid_pako(diagram)
     request_timeout = timeout or MERMAID_REQUEST_TIMEOUT_SECONDS
     request_deadline = time.monotonic() + request_timeout

@@ -5,8 +5,8 @@
 
 The gate mirrors ``scripts/sync-templates.sh --check``: it rebuilds the
 artifacts in a temporary directory and fails when the result differs from
-what is committed.  ``--scope corpus`` adds the JSONL corpus, which depends
-on the git history and therefore only runs where the history is complete.
+what is committed.  ``--scope all`` adds the JSONL corpus, which depends on
+the git history and therefore only runs where the history is complete.
 
 The VS Code side has to be compiled first (``npm run compile`` in
 ``VSC-plugin-MD2Docx-Converter``), because the manifest is derived from the
