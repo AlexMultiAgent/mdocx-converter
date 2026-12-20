@@ -63,7 +63,8 @@ pytest tests/ -q
 265 passed, 1 skipped (the opt-in live Mermaid Ink test)
 
 python scripts/package.py --output MD2Docx.difypkg
-Built successfully; 152,617 bytes compressed; 258,852 bytes uncompressed; 31 entries
+Built successfully; 152,665 bytes compressed; 259,151 bytes uncompressed; 31 entries
+SHA-256 79a6ef15e25b56e5246dff2a1866cb9802e87f49e6ac4162e4e293c4604f96ab
 
 python scripts/verify_package.py MD2Docx.difypkg --source-root .
 verified 31 runtime entries
