@@ -3,7 +3,7 @@
     {
       "format": "jsonl",
       "id": "md2docx",
-      "license": "MIT",
+      "license": "Apache-2.0",
       "url": "https://huggingface.co/datasets/alexmultiagent/md2docx"
     }
   ],
@@ -29,7 +29,7 @@
     "en",
     "zh"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "limitations": [
     "The official and thesis presets are typography approximations for body text, headings and margins. They do not produce a complete GB/T submission package — no cover, no document register, no table of contents, no signature block.",
     "The Dify plugin runs Pandoc with --sandbox, which blocks URL fetches and local file reads. Images in the Markdown must be data: URIs; a plain ![](logo.png) does not resolve. The VS Code extension is not sandboxed and resolves local paths.",

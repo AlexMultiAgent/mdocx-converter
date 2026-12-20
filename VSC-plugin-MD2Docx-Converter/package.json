@@ -5,7 +5,7 @@
   "icon": "assets/icon.png",
   "version": "0.5.2",
   "publisher": "alexmultiagent",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/AlexMultiAgent/mdocx-converter.git"

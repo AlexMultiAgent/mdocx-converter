@@ -259,3 +259,12 @@ Then press `F5` in VS Code to launch an Extension Development Host.
 2. Press `F5`
 3. In the Extension Development Host, create or open any `.md` file
 4. Run `Export Markdown to DOCX (MDocx)`
+
+## License
+
+[Apache License, Version 2.0](./LICENSE). See [NOTICE](./NOTICE) and
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for attribution and the
+third-party components (including Pandoc, GPL-2.0-or-later, which is installed
+separately and invoked as its own program).
+
+Releases through 0.5.2 were published under the MIT License.

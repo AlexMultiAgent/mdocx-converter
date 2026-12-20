@@ -161,3 +161,11 @@ python scripts/package.py --output MD2Docx.difypkg
 设置 `RUN_LIVE_MERMAID=1` 后运行 `pytest tests/test_mermaid_live.py -v`，可验证公共 Mermaid Ink 服务；普通测试不依赖外部网络。
 
 仓库：[mdocx-converter](https://github.com/AlexMultiAgent/mdocx-converter)
+
+## 许可证
+
+本项目采用 [Apache License, Version 2.0](./LICENSE) 许可协议。署名信息见
+[NOTICE](./NOTICE)，第三方组件（包括由 `pypandoc-binary` 提供、以独立程序方式调用的
+Pandoc，GPL-2.0-or-later）见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+
+0.5.2 及更早版本以 MIT 许可证发布，其原有许可条款继续适用于这些版本。

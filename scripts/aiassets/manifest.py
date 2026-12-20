@@ -216,7 +216,7 @@ def build_manifest(repo_root):
         'version': package['version'],
         'summary': curated['summary'],
         'description': curated['description'],
-        'license': package.get('license', 'MIT'),
+        'license': package.get('license', 'Apache-2.0'),
         'homepage': curated['homepage'],
         'repository': package['repository']['url'].replace('.git', ''),
         'keywords': curated['keywords'],

@@ -123,3 +123,13 @@ python scripts/package.py --output MD2Docx.difypkg
 Run `RUN_LIVE_MERMAID=1 pytest tests/test_mermaid_live.py -v` to verify the public Mermaid Ink endpoint; normal tests never depend on external networking.
 
 Repository: [mdocx-converter](https://github.com/AlexMultiAgent/mdocx-converter)
+
+## License
+
+[Apache License, Version 2.0](./LICENSE). See [NOTICE](./NOTICE) and
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for attribution and the
+third-party components installed at plugin initialization (including Pandoc,
+GPL-2.0-or-later, provided by `pypandoc-binary` and invoked as a separate
+program).
+
+Releases through 0.5.2 were published under the MIT License.

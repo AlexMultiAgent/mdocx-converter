@@ -80,3 +80,16 @@ mdocx-converter/
 `dataset/` are **generated** — rebuild them with `scripts/build-ai-manifest.py`,
 `scripts/build-llms.py` and `scripts/export-corpus.py` rather than editing
 them, and let `scripts/check-ai-assets.py` prove they are in sync.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](./LICENSE). See
+[NOTICE](./NOTICE) for the attribution notice and
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for the third-party
+components the two products use — including Pandoc (GPL-2.0-or-later), which
+is a separate executable and is not linked into or relicensed by this project.
+
+Releases through 0.5.2 were published under the MIT License; their original
+terms continue to apply to those releases. By contributing to this repository,
+you agree that your contributions are licensed under the Apache License,
+Version 2.0.

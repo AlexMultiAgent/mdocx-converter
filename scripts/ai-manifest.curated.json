@@ -73,7 +73,7 @@
       "id": "md2docx",
       "url": "https://huggingface.co/datasets/alexmultiagent/md2docx",
       "format": "jsonl",
-      "license": "MIT"
+      "license": "Apache-2.0"
     }
   ]
 }

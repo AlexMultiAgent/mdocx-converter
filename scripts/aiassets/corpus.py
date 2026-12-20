@@ -192,7 +192,7 @@ def build_tree_records(repo_root, manifest):
             'product': _product_for(relative),
             'path': relative,
             'language': language,
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': text,
             'meta': meta,
         })
@@ -209,7 +209,7 @@ def build_knowledge_records(manifest):
             'product': 'repo',
             'path': None,
             'language': 'json',
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': scrub.scrub(
                 'Style profile "%s" — %s' % (profile['id'], _describe_profile(profile))
             ),
@@ -222,7 +222,7 @@ def build_knowledge_records(manifest):
             'product': 'repo',
             'path': None,
             'language': 'json',
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': scrub.scrub(
                 'Bundled template %s — %s variant, used by the %s profile(s).'
                 % (template['file'], template['language'],
@@ -239,7 +239,7 @@ def build_knowledge_records(manifest):
                     'product': product['id'],
                     'path': None,
                     'language': 'json',
-                    'license': 'MIT',
+                    'license': 'Apache-2.0',
                     'text': scrub.scrub(
                         '%s parameter %s (%s, %s) — %s'
                         % (tool['name'], parameter['name'], parameter['type'],
@@ -255,7 +255,7 @@ def build_knowledge_records(manifest):
             'product': 'repo',
             'path': None,
             'language': 'json',
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': scrub.scrub(
                 'The VS Code setting %s and the Dify parameter %s control the same thing.'
                 % (entry['vscode_setting'], entry['dify_parameter'])
@@ -269,7 +269,7 @@ def build_knowledge_records(manifest):
             'product': 'repo',
             'path': None,
             'language': 'json',
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': scrub.scrub(limitation),
             'meta': {'kind': 'limitation'},
         })
@@ -291,7 +291,7 @@ def build_qa_records(manifest):
             'product': 'repo',
             'path': None,
             'language': 'en',
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': scrub.scrub(example['question'] + '\n\n' + example['answer']),
             'meta': {'question': example['question'], 'answer': example['answer']},
         })
@@ -486,7 +486,7 @@ def build_history_records(repo_root):
             'product': 'repo',
             'path': None,
             'language': 'diff',
-            'license': 'MIT',
+            'license': 'Apache-2.0',
             'text': text,
             'meta': {
                 'sha': sha,

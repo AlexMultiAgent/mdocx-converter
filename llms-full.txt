@@ -87,6 +87,19 @@ mdocx-converter/
 `scripts/build-llms.py` and `scripts/export-corpus.py` rather than editing
 them, and let `scripts/check-ai-assets.py` prove they are in sync.
 
+#### License
+
+Licensed under the [Apache License, Version 2.0](./LICENSE). See
+[NOTICE](./NOTICE) for the attribution notice and
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for the third-party
+components the two products use — including Pandoc (GPL-2.0-or-later), which
+is a separate executable and is not linked into or relicensed by this project.
+
+Releases through 0.5.2 were published under the MIT License; their original
+terms continue to apply to those releases. By contributing to this repository,
+you agree that your contributions are licensed under the Apache License,
+Version 2.0.
+
 ## VS Code extension guide
 
 ### MD2Docx Converter
@@ -351,6 +364,15 @@ Then press `F5` in VS Code to launch an Extension Development Host.
 3. In the Extension Development Host, create or open any `.md` file
 4. Run `Export Markdown to DOCX (MDocx)`
 
+#### License
+
+[Apache License, Version 2.0](./LICENSE). See [NOTICE](./NOTICE) and
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for attribution and the
+third-party components (including Pandoc, GPL-2.0-or-later, which is installed
+separately and invoked as its own program).
+
+Releases through 0.5.2 were published under the MIT License.
+
 ## Dify plugin guide
 
 ### md2docx — Markdown to DOCX for Dify
@@ -478,6 +500,16 @@ python scripts/package.py --output MD2Docx.difypkg
 Run `RUN_LIVE_MERMAID=1 pytest tests/test_mermaid_live.py -v` to verify the public Mermaid Ink endpoint; normal tests never depend on external networking.
 
 Repository: [mdocx-converter](https://github.com/AlexMultiAgent/mdocx-converter)
+
+#### License
+
+[Apache License, Version 2.0](./LICENSE). See [NOTICE](./NOTICE) and
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for attribution and the
+third-party components installed at plugin initialization (including Pandoc,
+GPL-2.0-or-later, provided by `pypandoc-binary` and invoked as a separate
+program).
+
+Releases through 0.5.2 were published under the MIT License.
 
 ## Dify plugin guide (Chinese)
 
@@ -644,6 +676,14 @@ python scripts/package.py --output MD2Docx.difypkg
 设置 `RUN_LIVE_MERMAID=1` 后运行 `pytest tests/test_mermaid_live.py -v`，可验证公共 Mermaid Ink 服务；普通测试不依赖外部网络。
 
 仓库：[mdocx-converter](https://github.com/AlexMultiAgent/mdocx-converter)
+
+#### 许可证
+
+本项目采用 [Apache License, Version 2.0](./LICENSE) 许可协议。署名信息见
+[NOTICE](./NOTICE)，第三方组件（包括由 `pypandoc-binary` 提供、以独立程序方式调用的
+Pandoc，GPL-2.0-or-later）见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+
+0.5.2 及更早版本以 MIT 许可证发布，其原有许可条款继续适用于这些版本。
 
 ## Security policy
 

@@ -26,7 +26,7 @@ CORPUS_NAME = 'mdocx-corpus.jsonl'
 CARD_NAME = 'DATASET_CARD.md'
 
 CARD_TEMPLATE = """---
-license: mit
+license: apache-2.0
 language:
   - en
   - zh
@@ -60,7 +60,7 @@ envelope:
 
 ```json
 {{"id": "...", "type": "...", "product": "...", "path": "...", "language": "...",
- "license": "MIT", "text": "...", "meta": {{}}}}
+ "license": "Apache-2.0", "text": "...", "meta": {{}}}}
 ```
 
 | `type` | What it is |
