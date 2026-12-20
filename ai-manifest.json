@@ -331,7 +331,7 @@
           ]
         }
       ],
-      "version": "0.5.2"
+      "version": "0.5.3"
     },
     {
       "commands": [
@@ -560,7 +560,7 @@
         }
       ],
       "summary": "Right-click any .md file in VS Code and export it to a formatted .docx. Runs locally against the Pandoc on the machine; Mermaid diagrams are rendered with the local Mermaid CLI — PNG by default, SVG when mermaidOutputFormat asks for it — and fall back to the Mermaid Ink API, which only ever returns PNG.",
-      "version": "0.5.2"
+      "version": "0.5.3"
     }
   ],
   "profiles": [
@@ -1022,5 +1022,5 @@
       "vsc_path": "VSC-plugin-MD2Docx-Converter/multi-templates/reference_english_thesis.docx"
     }
   ],
-  "version": "0.5.2"
+  "version": "0.5.3"
 }

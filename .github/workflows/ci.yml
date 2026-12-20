@@ -3,6 +3,13 @@ name: CI
 permissions:
   contents: read
 
+# The Dify plugin CLI is a Go binary published with the plugin daemon.
+# Pin both the version and its checksum so every job downloads the same
+# verified binary.
+env:
+  DIFY_CLI_VERSION: "0.6.15"
+  DIFY_CLI_SHA256: "d0a1e3b25bd6c5f6cd749cad2cf04817ea808344e6cc07a2c49bb0108019ab93"
+
 on:
   push:
     branches: [main]
@@ -14,7 +21,7 @@ jobs:
   # token cannot gain write access by accident. None of these jobs pushes a
   # commit, creates a release or uploads release assets -- the .difypkg and the
   # .vsix leave the workflow as Actions artifacts (the artifact API), not as
-  # repository contents -- so `contents: read` is enough for all six.
+  # repository contents -- so `contents: read` is enough for all seven.
   dify-plugin:
     name: Dify plugin tests
     runs-on: ubuntu-latest
@@ -53,12 +60,60 @@ jobs:
       - name: Build plugin package
         run: python scripts/package.py --output dist/MD2Docx.difypkg
 
+      - name: Verify plugin package contents
+        run: python scripts/verify_package.py dist/MD2Docx.difypkg --source-root .
+
       - name: Upload plugin package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: MD2Docx-dify-plugin-${{ matrix.dify-plugin-version }}
           path: dify-plugin-MD2Docx/dist/MD2Docx.difypkg
           if-no-files-found: error
+
+  package-smoke:
+    # The Dify plugin CLI runs a packaged plugin in a local Python runtime it
+    # creates at .venv/bin/python, which is a POSIX layout. This job builds
+    # the package and invokes the tools through the CLI over its stdio JSON
+    # protocol; the cases cover deterministic error paths and a minimal
+    # conversion with Mermaid disabled.
+    name: Dify package smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: dify-plugin-MD2Docx
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install the Dify plugin CLI
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://github.com/langgenius/dify-plugin-daemon/releases/download/${DIFY_CLI_VERSION}/dify-plugin-linux-amd64" \
+            --output "${RUNNER_TEMP}/dify"
+          echo "${DIFY_CLI_SHA256}  ${RUNNER_TEMP}/dify" | sha256sum --check --strict
+          chmod +x "${RUNNER_TEMP}/dify"
+          "${RUNNER_TEMP}/dify" version
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Build the plugin package
+        run: python scripts/package.py --output "${RUNNER_TEMP}/MD2Docx.difypkg"
+
+      - name: Verify the package against the source tree
+        run: python scripts/verify_package.py "${RUNNER_TEMP}/MD2Docx.difypkg" --source-root .
+
+      - name: Smoke-test the package
+        run: python scripts/smoke_package.py "${RUNNER_TEMP}/MD2Docx.difypkg"
 
   vsc-plugin:
     name: VS Code plugin tests

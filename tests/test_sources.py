@@ -24,7 +24,7 @@ def test_dify_tools_are_read_in_a_stable_order():
 
 def test_dify_manifest_carries_the_version():
     manifest = sources.read_dify_manifest(REPO_ROOT)
-    assert manifest['version'] == '0.5.2'
+    assert manifest['version'] == '0.5.3'
 
 
 def test_curated_overlay_has_the_curated_sections():

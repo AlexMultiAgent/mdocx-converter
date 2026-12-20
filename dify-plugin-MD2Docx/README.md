@@ -118,6 +118,9 @@ pip install -r requirements.txt
 pip install -r requirements-dev.txt
 pytest tests/ -v
 python scripts/package.py --output MD2Docx.difypkg
+python scripts/verify_package.py MD2Docx.difypkg --source-root .
+# Linux only: the Dify CLI's local runtime creates .venv/bin/python
+python scripts/smoke_package.py MD2Docx.difypkg
 ```
 
 Run `RUN_LIVE_MERMAID=1 pytest tests/test_mermaid_live.py -v` to verify the public Mermaid Ink endpoint; normal tests never depend on external networking.

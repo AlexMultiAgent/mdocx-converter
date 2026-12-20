@@ -38,11 +38,11 @@ Advisories for already fixed vulnerabilities are published on the same page.
 
 ## Supported versions
 
-Both products share a single version line. The current release is **0.5.2**.
+Both products share a single version line. The current release is **0.5.3**.
 
 | Version | Supported |
 | --- | --- |
-| 0.5.2 | Yes |
-| < 0.5.2 | No |
+| 0.5.3 | Yes |
+| < 0.5.3 | No |
 
-Security fixes land on the current version line only, so please upgrade to 0.5.2 before testing a report.
+Security fixes land on the current version line only, so please upgrade to 0.5.3 before testing a report.

@@ -12,8 +12,8 @@ authors:
     email: "zhangven@gmail.com"
 repository-code: "https://github.com/AlexMultiAgent/mdocx-converter"
 license: Apache-2.0
-version: 0.5.2
-date-released: "2026-11-23"
+version: 0.5.3
+date-released: "2026-12-20"
 keywords:
   - markdown
   - docx

@@ -10,6 +10,9 @@ pip install -r requirements-dev.txt                            # install dev dep
 python -c "import ast; ast.parse(open('src/md2docx.py', encoding='utf-8').read()); print('Syntax OK')"  # syntax check
 pytest tests/ -v                                               # run test suite
 python scripts/package.py --output MD2Docx.difypkg             # build deterministic package
+python scripts/verify_package.py MD2Docx.difypkg --source-root .   # runtime package contract
+# Linux only: the Dify CLI's local runtime creates .venv/bin/python
+python scripts/smoke_package.py MD2Docx.difypkg                # stdio smoke through official Dify CLI
 $env:RUN_LIVE_MERMAID="1"; pytest tests/test_mermaid_live.py -v # optional public API check
 ```
 
@@ -17,7 +20,7 @@ $env:RUN_LIVE_MERMAID="1"; pytest tests/test_mermaid_live.py -v # optional publi
 >
 > `dify_plugin` comes from `requirements.txt`, which pins the range `>=0.9.0,<0.12`. A local `pip install` therefore resolves to the **newest** SDK in that range (0.11.x), while CI pins each matrix version explicitly (`dify_plugin==<version>`) — including the **0.9.0 floor**, where the SDK API differences bite. Test against the floor before shipping a change that touches the SDK surface.
 
-Tests live in `tests/`: `smoke_test.py` (pure functions), `test_invoke.py` (Dify Tool entry with mocked deps), `test_docx_output.py` (end-to-end pandoc conversion plus security/limits), `test_mermaid_converter.py` (standalone Mermaid tool), `test_mermaid_api_url.py` (the endpoint filter), `test_robustness.py` (the pandoc time limit, the cleanup after a failure, the error hygiene and the boolean coercion), `test_packaging.py` (archive contract), and `test_mermaid_live.py` (opt-in public API integration). `conftest.py` auto-skips when `dify_plugin` is missing.
+Tests live in `tests/`: `smoke_test.py` (pure functions), `test_invoke.py` (Dify Tool entry with mocked deps), `test_docx_output.py` (end-to-end pandoc conversion plus security/limits), `test_mermaid_converter.py` (standalone Mermaid tool), `test_mermaid_api_url.py` (the endpoint filter), `test_robustness.py` (the pandoc time limit, the cleanup after a failure, the error hygiene and the boolean coercion), `test_packaging.py` (archive contract), `test_package_verification.py` (the runtime package verifier), `test_smoke_package.py` (the smoke script and its pinned cases), and `test_mermaid_live.py` (opt-in public API integration). `conftest.py` auto-skips when `dify_plugin` is missing.
 
 ## Architecture
 
@@ -69,6 +72,9 @@ dify-plugin-MD2Docx/
 ├── requirements-dev.txt       # pytest — excluded from the package itself
 ├── pytest.ini                 # The `slow` and `integration` markers — excluded from the package itself
 ├── scripts/package.py         # .difypkg builder (excluded from the package itself)
+├── scripts/verify_package.py  # runtime-package contract checked by CI and locally
+├── scripts/smoke_package.py   # Linux-only stdio smoke through the official Dify CLI
+├── docs/marketplace/          # Dify Marketplace release flow and PR body (excluded from the package)
 ├── icon.svg                   # Referenced by manifest `icon:` — keep byte-identical to _assets/icon.svg
 ├── _assets/
 │   └── icon.svg               # Canonical icon location (the marketplace check resolves _assets/<icon>)
@@ -224,15 +230,18 @@ Two traps on Windows: the toolkit needs the **real `yq`** (the pip `yq` package 
 
 ### Packaging without the CLI
 
-`dify-plugin-cli` is not on PyPI, so `dify-plugin plugin package` is unavailable. Build with the checked-in script:
+`dify-plugin` is not on PyPI, so `pip install` cannot provide the CLI and `dify plugin package` is unavailable from a pip install. Build with the checked-in script:
 
 ```bash
 python scripts/package.py --output MD2Docx.difypkg
+python scripts/verify_package.py MD2Docx.difypkg --source-root .
 ```
 
-The script walks this directory, applies `.difyignore`, keeps `.difyignore` itself, sorts entries by ASCII path, writes them with `ZIP_DEFLATED` and no directory entries, and refuses to build unless every entry in `REQUIRED_ENTRIES` is present (manifest, `main.py`, both icons, the three tool YAMLs, the three `src/` modules). ZIP timestamps and modes are fixed, so two builds of the same tree are **byte-identical**. CI builds and uploads the package for the full SDK matrix.
+The script walks this directory, applies `.difyignore`, keeps `.difyignore` itself, sorts entries by ASCII path, writes them with `ZIP_DEFLATED` and no directory entries, and refuses to build unless every entry in `REQUIRED_ENTRIES` is present (manifest, `main.py`, both icons, the three tool YAMLs, the three `src/` modules). ZIP timestamps and modes are fixed, so two builds of the same tree are **byte-identical**. `scripts/verify_package.py` checks the archive against the source tree byte for byte: exact entries, no duplicates, no forbidden development files, no corrupt entries.
 
-The daemon rejects a package whose **uncompressed** size exceeds `MAX_PLUGIN_PACKAGE_SIZE` (50 MB by default, `internal/types/app/default.go` in `dify-plugin-daemon`). The current package is approximately 152 KB compressed / 258 KB uncompressed — never vendor the Pandoc binary into it.
+The plugin-daemon GitHub releases publish a standalone `dify` CLI binary (`dify-plugin-linux-amd64`, version and SHA-256 pinned in `.github/workflows/ci.yml`). CI's `Dify package smoke` job on `ubuntu-latest` downloads it, installs it on `PATH`, and runs `scripts/smoke_package.py`, which starts `dify plugin run <pkg> -m stdio -r json` and invokes both tools over the CLI's stdio protocol. The cases cover deterministic error paths (empty Markdown, the 5,000-image limit, empty Mermaid code) and one minimal conversion with Mermaid disabled, so no network is needed. The CLI's local runtime creates `.venv/bin/python`, a POSIX layout, so the smoke test is Linux-only. The Marketplace submission flow and PR body live in `docs/marketplace/`.
+
+The daemon rejects a package whose **uncompressed** size exceeds `MAX_PLUGIN_PACKAGE_SIZE` (50 MB by default, `internal/types/app/default.go` in `dify-plugin-daemon`). The current package is approximately 153 KB compressed / 259 KB uncompressed — never vendor the Pandoc binary into it.
 
 ## Deployment tuning (self-hosted Dify)
 

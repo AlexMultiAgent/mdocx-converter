@@ -1,5 +1,5 @@
 # CLAUDE.md
-<!-- last_updated: 2026-11-30 -->
+<!-- last_updated: 2026-12-20 -->
 
 Monorepo for **MD2Docx Converter** — tools that export Markdown to Word documents with templates, Mermaid diagram rendering, and style presets.
 
@@ -37,6 +37,9 @@ pip install -r requirements-dev.txt        # dev deps (pytest)
 python -c "import ast, pathlib; [ast.parse(p.read_text(encoding='utf-8')) for p in pathlib.Path('src').glob('*.py')]; print('Syntax OK')"
 pytest tests/ -v                           # run test suite (pandoc provided by pypandoc-binary)
 python scripts/package.py --output MD2Docx.difypkg   # build the plugin package
+python scripts/verify_package.py MD2Docx.difypkg --source-root .   # runtime package contract
+# Linux only: the Dify CLI's local runtime creates .venv/bin/python
+python scripts/smoke_package.py MD2Docx.difypkg    # stdio smoke test through the official Dify CLI
 
 # Templates (from the repo root)
 bash scripts/sync-templates.sh              # copy the VSC templates into the Dify plugin
@@ -56,15 +59,15 @@ python scripts/check-ai-assets.py --scope all   # adds the corpus, which needs t
 python -m pytest tests/ -v                  # the root test suite
 ```
 
-`CI` runs six jobs on every push and pull request: the Dify pytest/package matrix (`dify_plugin` 0.9.0, 0.9.1, 0.11.0 and 0.11.1), VS Code unit tests plus real-Pandoc E2E and VSIX build/upload, template sync, preset parity, the AI-asset drift gate, and npm/pip dependency audits (see `.github/workflows/ci.yml`).
+`CI` runs seven jobs on every push and pull request: the Dify pytest/package matrix (`dify_plugin` 0.9.0, 0.9.1, 0.11.0 and 0.11.1) with package-content verification, the Dify `Package smoke` job through the official CLI on ubuntu-latest, VS Code unit tests plus real-Pandoc E2E and VSIX build/upload, template sync, preset parity, the AI-asset drift gate, and npm/pip dependency audits (see `.github/workflows/ci.yml`).
 
-The Dify `.difypkg` cannot be built with the `dify-plugin` CLI — it is not on PyPI. `scripts/package.py` builds it instead; see "Publishing to the Dify Marketplace" in `dify-plugin-MD2Docx/CLAUDE.md` for the packaging contract and for the CI gates a marketplace PR has to pass.
+The `dify-plugin` CLI is not on PyPI, so `pip` cannot install it. `scripts/package.py` remains the deterministic package builder CI uses; the plugin-daemon GitHub releases publish a standalone CLI binary that `ci.yml` downloads (version and SHA-256 pinned at workflow level) for the Linux `Package smoke` job. `scripts/verify_package.py` checks the archive against the source tree byte for byte, and `scripts/smoke_package.py` loads the built `.difypkg` through `dify plugin run` and invokes the tools over its stdio protocol. The Marketplace submission flow is in `dify-plugin-MD2Docx/docs/marketplace/README.md`.
 
 ## Releasing
 
-- **VS Code extension**: `npm run package` → `.vsix` in `VSC-plugin-MD2Docx-Converter/`. Publishing is **automated**: `.github/workflows/publish.yml` fires on a `v*` tag push, re-runs the unit tests and the real-Pandoc E2E exports, builds the VSIX, publishes it through Marketplace **Trusted Publishing** (`npx @vscode/vsce@4.1.1 publish --oidc` — no PAT is stored anywhere), and attaches the same VSIX to a GitHub Release. The publisher's Trusted Publishing policy must name this repository and this workflow file. The workflow refuses to publish unless the tag equals the extension version **and** `dify-plugin-MD2Docx/manifest.yaml` carries the same version — the two products share one version line, so a tag that moved only one of them would ship a VSIX whose plugin counterpart does not exist. Historical tags: `v0.1.0` and `v0.4.0` carry one, 0.2.0, 0.3.0 and 0.4.1 shipped untagged. **0.5.2 is the current version** — 0.5.0 was published on 2026-11-18, and the Marketplace rejects a republished version number, so every release needs a higher one. The release notes are the `### Changes in <version>` section of the extension README, not the root one: the release job runs with the extension directory as its working directory, so that is the file the workflow reads.
+- **VS Code extension**: `npm run package` → `.vsix` in `VSC-plugin-MD2Docx-Converter/`. Publishing is **automated**: `.github/workflows/publish.yml` fires on a `v*` tag push, re-runs the unit tests and the real-Pandoc E2E exports, builds the VSIX, publishes it through Marketplace **Trusted Publishing** (`npx @vscode/vsce@4.1.1 publish --oidc` — no PAT is stored anywhere), and attaches the same VSIX to a GitHub Release. The publisher's Trusted Publishing policy must name this repository and this workflow file. The workflow refuses to publish unless the tag equals the extension version **and** `dify-plugin-MD2Docx/manifest.yaml` carries the same version — the two products share one version line, so a tag that moved only one of them would ship a VSIX whose plugin counterpart does not exist. Historical tags: `v0.1.0`, `v0.4.0`, `v0.5.1` and `v0.5.2` carry one, 0.2.0, 0.3.0 and 0.4.1 shipped untagged. **0.5.3 is the current version** — 0.5.0 was published on 2026-11-18, and the Marketplace rejects a republished version number, so every release needs a higher one. The release notes are the `### Changes in <version>` section of the extension README, not the root one: the release job runs with the extension directory as its working directory, so that is the file the workflow reads.
 - **Dify plugin**: a `.difypkg` committed to `AlexMultiAgent/md2docx/` in the `AlexMultiAgent/dify-plugins` fork, pulled into upstream with a PR. One version-update PR = one `.difypkg` file. **The manifest version must be incremented** — the marketplace keys a release by it and rejects a resubmission that reuses or lowers the version. **The marketplace carries 0.5.2** — that is the version inside the `.difypkg` at `AlexMultiAgent/md2docx/` in `langgenius/dify-plugins`, so the next submission needs **0.5.3 or higher**. The rules are in `dify-plugin-MD2Docx/CLAUDE.md`.
-- ⚠️ **Both products share one version line.** `VSC-plugin-MD2Docx-Converter/package.json` and `dify-plugin-MD2Docx/manifest.yaml` carry the **same** version, and a release bumps both. The unified line starts at **0.5.0** (2026-11-18), skipping the previously planned 0.4.2 and 0.0.6; **0.5.2** is what `package.json` and `manifest.yaml` say now.
+- ⚠️ **Both products share one version line.** `VSC-plugin-MD2Docx-Converter/package.json` and `dify-plugin-MD2Docx/manifest.yaml` carry the **same** version, and a release bumps both. The unified line starts at **0.5.0** (2026-11-18), skipping the previously planned 0.4.2 and 0.0.6; **0.5.3** is what `package.json` and `manifest.yaml` say now.
 
 ## Architecture
 

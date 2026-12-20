@@ -1,10 +1,16 @@
 .gitignore
+.gitattributes
+.claude/
 CLAUDE.md
 CLAUDE.local.md
 pytest.ini
 requirements-dev.txt
 scripts/
 tests/
+docs/
+tmp/
+.env
+.env.*
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
@@ -18,6 +24,10 @@ node_modules/
 __pycache__/
 *.pyc
 *.difypkg
+*.err
+*.out
 .remember/
 architecture.html
 *.html
+.DS_Store
+Thumbs.db

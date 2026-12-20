@@ -134,6 +134,17 @@ The `official` and `thesis` presets are typography approximations for body text,
 
 ## Changelog
 
+### Changes in 0.5.3
+
+- **The project is now licensed under Apache-2.0.** Releases through 0.5.2 remain under the MIT License; `NOTICE` and `THIRD-PARTY-NOTICES.md` list the attribution and the third-party components.
+- **Mermaid fence detection now matches the Dify plugin.** An empty `mermaid` code block is rendered, and the info string is case-sensitive (`mermaid`, not `MERMAID`).
+- **The VS Code Mermaid stage is capped like the Dify plugin's**: at most 50 diagrams and 32 MB of rendered image data per export. A diagram past either cap stays in the document as a code block, and the export still succeeds.
+- **Custom template code styles are applied per style.** The Dify plugin resolves each style by its display name or its style id, so a custom template that names a code style differently still receives the override.
+- **Smaller fixes on both sides.** The Dify plugin reports the version from `manifest.yaml` in its User-Agent and uses the trimmed Mermaid Ink URL; the preset parity gate now also compares text colour, line-spacing rule, monospace font and the template layout table; the Dify test suite no longer triggers the pytest 10 fixture deprecation.
+- **Dify package checks.** The Dify plugin now ships a runtime package verifier and a Linux `Dify package smoke` CI job that loads the built `.difypkg` through the official Dify plugin CLI and invokes both tools over its stdio protocol.
+- **AI discoverability assets.** The repository now publishes `ai-manifest.json`, `llms.txt`, `llms-full.txt` and a JSONL training corpus at `huggingface.co/datasets/alexmultiagent/md2docx`.
+- Runtime and CI maintenance: `lxml` 6.2.1, `@types/node` 26.6.11, a `minimatch` override, and updated GitHub Actions.
+
 ### Changes in 0.5.2
 
 - **A document title can no longer run a second command on Windows.** When the Mermaid CLI or a Pandoc shim is a `.cmd`/`.bat`, the argument went through `cmd.exe`; a title that contained a double quote could end the quoted region and let an `&` behind it start a second command. Arguments are now escaped by doubling embedded quotes, so a quote stays inside the quoted region. Covered by a regression test that drives a quote-carrying payload through a real `cmd.exe`.
