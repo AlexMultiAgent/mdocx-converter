@@ -137,16 +137,7 @@ def _message_parts(response: object, index: int) -> tuple[str, dict[str, Any]]:
     return kind, message
 
 
-def _validate_docx_blob(response: dict[str, Any], message: dict[str, Any], case: SmokeCase) -> None:
-    blob = message.get("blob")
-    if not isinstance(blob, str) or not blob:
-        raise SmokeError(f"{case.name}: blob message has no base64 blob")
-    try:
-        data = base64.b64decode(blob, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise SmokeError(f"{case.name}: blob message is not valid base64: {exc}") from exc
-    if not data.startswith(b"PK\x03\x04"):
-        raise SmokeError(f"{case.name}: blob message is not a DOCX zip archive")
+def _docx_blob_meta(response: dict[str, Any], message: dict[str, Any], case: SmokeCase) -> None:
     meta = response.get("meta")
     if not isinstance(meta, dict):
         meta = message.get("meta")
@@ -159,40 +150,145 @@ def _validate_docx_blob(response: dict[str, Any], message: dict[str, Any], case:
         raise SmokeError(f"{case.name}: blob filename is {meta.get('filename')!r}")
 
 
+def _decode_blob_data(blob: str, case: SmokeCase) -> bytes:
+    try:
+        return base64.b64decode(blob, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise SmokeError(f"{case.name}: blob message is not valid base64: {exc}") from exc
+
+
+def _validate_docx_blob_group(
+    group_kind: str,
+    payload: Any,
+    case: SmokeCase,
+) -> None:
+    if group_kind == "blob":
+        response, message = payload
+        blob = message.get("blob")
+        if not isinstance(blob, str) or not blob:
+            raise SmokeError(f"{case.name}: blob message has no base64 blob")
+        data = _decode_blob_data(blob, case)
+    else:
+        # The plugin runtime splits a blob into 8 KiB blob_chunk messages and
+        # ends the stream with an empty chunk carrying end=True. Each chunk's
+        # base64 is decoded on its own and the bytes are joined in sequence.
+        chunks: list[dict[str, Any]] = []
+        for index, (response, message) in enumerate(payload):
+            blob_id = message.get("id")
+            sequence = message.get("sequence")
+            total_length = message.get("total_length")
+            end = message.get("end")
+            blob = message.get("blob")
+            if not isinstance(blob_id, str) or not blob_id:
+                raise SmokeError(f"{case.name}: blob chunk {index} has no id")
+            if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
+                raise SmokeError(f"{case.name}: blob chunk {index} has an invalid sequence")
+            if not isinstance(total_length, int) or isinstance(total_length, bool) or total_length < 0:
+                raise SmokeError(f"{case.name}: blob chunk {index} has an invalid total_length")
+            if not isinstance(end, bool):
+                raise SmokeError(f"{case.name}: blob chunk {index} has no end flag")
+            if not isinstance(blob, str):
+                raise SmokeError(f"{case.name}: blob chunk {index} has no base64 blob")
+            chunks.append(
+                {
+                    "response": response,
+                    "message": message,
+                    "id": blob_id,
+                    "sequence": sequence,
+                    "total_length": total_length,
+                    "end": end,
+                    "blob": blob,
+                }
+            )
+        if not chunks:
+            raise SmokeError(f"{case.name}: blob stream has no chunks")
+        if len({chunk["id"] for chunk in chunks}) != 1:
+            raise SmokeError(f"{case.name}: blob chunks belong to different blob ids")
+        if len({chunk["total_length"] for chunk in chunks}) != 1:
+            raise SmokeError(f"{case.name}: blob chunks disagree on total_length")
+        chunks.sort(key=lambda chunk: chunk["sequence"])
+        if [chunk["sequence"] for chunk in chunks] != list(range(len(chunks))):
+            raise SmokeError(f"{case.name}: blob chunk sequence has a gap or duplicate")
+        if not chunks[-1]["end"] or any(chunk["end"] for chunk in chunks[:-1]):
+            raise SmokeError(f"{case.name}: blob chunk end flag is inconsistent")
+        decoded = bytearray()
+        for chunk in chunks:
+            decoded.extend(_decode_blob_data(chunk["blob"], case))
+        if len(decoded) != chunks[0]["total_length"]:
+            raise SmokeError(
+                f"{case.name}: blob chunks total {len(decoded)} bytes, "
+                f"expected {chunks[0]['total_length']}"
+            )
+        data = bytes(decoded)
+        response, message = chunks[-1]["response"], chunks[-1]["message"]
+
+    if not data.startswith(b"PK\x03\x04"):
+        raise SmokeError(f"{case.name}: blob message is not a DOCX zip archive")
+    _docx_blob_meta(response, message, case)
+
+
+def _group_messages(
+    responses: list[dict[str, Any]],
+) -> list[tuple[str, Any]]:
+    """Group consecutive blob_chunk messages into one logical blob."""
+    groups: list[tuple[str, Any]] = []
+    index = 0
+    while index < len(responses):
+        kind, message = _message_parts(responses[index], index)
+        if kind == "blob_chunk":
+            chunks = []
+            while index < len(responses):
+                chunk_kind, chunk_message = _message_parts(responses[index], index)
+                if chunk_kind != "blob_chunk":
+                    break
+                chunks.append((responses[index], chunk_message))
+                index += 1
+            groups.append(("blob_chunks", chunks))
+            continue
+        groups.append((kind, (responses[index], message)))
+        index += 1
+    return groups
+
+
 def validate_responses(
     responses: list[dict[str, Any]],
     case: SmokeCase,
 ) -> dict[str, Any]:
     """Validate one invocation's messages against the case expectations."""
-    if not isinstance(responses, list) or len(responses) != len(case.expected_types):
-        count = len(responses) if isinstance(responses, list) else type(responses).__name__
+    if not isinstance(responses, list):
+        raise SmokeError(f"{case.name}: expected a list of responses")
+    groups = _group_messages(responses)
+    if len(groups) != len(case.expected_types):
         raise SmokeError(
-            f"{case.name}: expected {len(case.expected_types)} response messages, got {count}"
+            f"{case.name}: expected {len(case.expected_types)} response messages, "
+            f"got {len(groups)}"
         )
 
     texts: list[str] = []
     json_objects: list[dict[str, Any]] = []
-    blobs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    blobs: list[tuple[str, Any]] = []
 
-    for index, response in enumerate(responses):
-        kind, message = _message_parts(response, index)
-        if kind != case.expected_types[index]:
+    for index, (kind, payload) in enumerate(groups):
+        actual_kind = "blob" if kind == "blob_chunks" else kind
+        if actual_kind != case.expected_types[index]:
             raise SmokeError(
-                f"{case.name}: response {index} type is {kind!r}, "
+                f"{case.name}: response {index} type is {actual_kind!r}, "
                 f"expected {case.expected_types[index]!r}"
             )
         if kind == "text":
+            response, message = payload
             value = message.get("text")
             if not isinstance(value, str):
                 raise SmokeError(f"{case.name}: response {index} text message has no string text")
             texts.append(value)
         elif kind == "json":
+            response, message = payload
             json_object = message.get("json_object")
             if not isinstance(json_object, dict):
                 raise SmokeError(f"{case.name}: response {index} json message has no object")
             json_objects.append(json_object)
-        elif kind == "blob":
-            blobs.append((response, message))
+        elif kind in ("blob", "blob_chunks"):
+            blobs.append((kind, payload))
         else:
             raise SmokeError(f"{case.name}: unexpected response message type: {kind}")
 
@@ -230,7 +326,7 @@ def validate_responses(
     if case.expect_docx:
         if len(blobs) != 1:
             raise SmokeError(f"{case.name}: expected exactly 1 blob message")
-        _validate_docx_blob(blobs[0][0], blobs[0][1], case)
+        _validate_docx_blob_group(blobs[0][0], blobs[0][1], case)
     elif blobs:
         raise SmokeError(f"{case.name}: unexpected blob message")
 

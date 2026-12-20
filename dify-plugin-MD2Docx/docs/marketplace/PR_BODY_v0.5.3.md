@@ -60,7 +60,7 @@ Commands and results, run on the 0.5.3 source tree:
 
 ```text
 pytest tests/ -q
-260 passed, 1 skipped (the opt-in live Mermaid Ink test)
+265 passed, 1 skipped (the opt-in live Mermaid Ink test)
 
 python scripts/package.py --output MD2Docx.difypkg
 Built successfully; 152,617 bytes compressed; 258,852 bytes uncompressed; 31 entries
@@ -80,7 +80,10 @@ The `Dify package smoke` CI job on Ubuntu downloads the pinned Dify plugin CLI
 `mermaid_converter` over the CLI's stdio protocol. The smoke cases cover
 deterministic error paths (empty Markdown, the 5,000-image limit, empty Mermaid
 code) and one minimal Mermaid-disabled conversion, so they need no network.
-The CLI's local runtime creates `.venv/bin/python`, a POSIX layout, so the
+For the DOCX blob the validator reassembles the CLI's 8 KiB `blob_chunk`
+stream, decodes each chunk separately and checks the resulting ZIP before
+confirming the output metadata. The CLI's local runtime creates
+`.venv/bin/python`, a POSIX layout, so the
 smoke invocation runs on Linux CI; on Windows its validator and pinned cases
 are covered by `tests/test_smoke_package.py`.
 

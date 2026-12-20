@@ -178,6 +178,95 @@ def test_text_mismatch_is_rejected():
         smoke.validate_responses(responses, case)
 
 
+def _chunk_blob_response(response: dict[str, Any], chunk_size: int = 4) -> list[dict[str, Any]]:
+    data = base64.b64decode(response["message"]["blob"])
+    blob_id = "blob-1"
+    pieces = [data[offset:offset + chunk_size] for offset in range(0, len(data), chunk_size)]
+    chunks: list[dict[str, Any]] = []
+    for sequence, piece in enumerate(pieces):
+        chunks.append(
+            {
+                "type": "blob_chunk",
+                "message": {
+                    "id": blob_id,
+                    "sequence": sequence,
+                    "total_length": len(data),
+                    "blob": base64.b64encode(piece).decode("ascii"),
+                    "end": False,
+                },
+                "meta": response.get("meta"),
+            }
+        )
+    chunks.append(
+        {
+            "type": "blob_chunk",
+            "message": {
+                "id": blob_id,
+                "sequence": len(pieces),
+                "total_length": len(data),
+                "blob": "",
+                "end": True,
+            },
+            "meta": response.get("meta"),
+        }
+    )
+    return chunks
+
+
+def test_chunked_blob_responses_are_accepted():
+    case = smoke.CASES[2]
+    responses = _make_responses(case)
+    responses[2:] = _chunk_blob_response(responses[2])
+
+    result = smoke.validate_responses(responses, case)
+
+    assert result["name"] == case.name
+
+
+def test_chunked_blob_sequence_gap_is_rejected():
+    case = smoke.CASES[2]
+    responses = _make_responses(case)
+    chunks = _chunk_blob_response(responses[2])
+    del chunks[1]
+    responses[2:] = chunks
+
+    with pytest.raises(smoke.SmokeError, match="gap or duplicate"):
+        smoke.validate_responses(responses, case)
+
+
+def test_chunked_blob_missing_end_chunk_is_rejected():
+    case = smoke.CASES[2]
+    responses = _make_responses(case)
+    chunks = _chunk_blob_response(responses[2])
+    responses[2:] = chunks[:-1]
+
+    with pytest.raises(smoke.SmokeError, match="end flag is inconsistent"):
+        smoke.validate_responses(responses, case)
+
+
+def test_chunked_blob_total_length_mismatch_is_rejected():
+    case = smoke.CASES[2]
+    responses = _make_responses(case)
+    chunks = _chunk_blob_response(responses[2])
+    for chunk in chunks:
+        chunk["message"]["total_length"] += 1
+    responses[2:] = chunks
+
+    with pytest.raises(smoke.SmokeError, match="blob chunks total"):
+        smoke.validate_responses(responses, case)
+
+
+def test_chunked_blob_with_mixed_ids_is_rejected():
+    case = smoke.CASES[2]
+    responses = _make_responses(case)
+    chunks = _chunk_blob_response(responses[2])
+    chunks[-1]["message"]["id"] = "other-blob"
+    responses[2:] = chunks
+
+    with pytest.raises(smoke.SmokeError, match="different blob ids"):
+        smoke.validate_responses(responses, case)
+
+
 def test_request_payload_uses_the_plugin_identity():
     case = smoke.CASES[0]
 
