@@ -1,5 +1,5 @@
 ---
-license: mit
+license: apache-2.0
 language:
   - en
   - zh
@@ -33,7 +33,7 @@ envelope:
 
 ```json
 {"id": "...", "type": "...", "product": "...", "path": "...", "language": "...",
- "license": "MIT", "text": "...", "meta": {}}
+ "license": "Apache-2.0", "text": "...", "meta": {}}
 ```
 
 | `type` | What it is |
@@ -111,10 +111,10 @@ https://github.com/AlexMultiAgent/mdocx-converter/blob/main/CITATION.cff
 | `type` | Records |
 | --- | --- |
 | `code` | 32 |
-| `commit` | 254 |
-| `doc` | 12 |
+| `commit` | 255 |
+| `doc` | 14 |
 | `knowledge` | 62 |
 | `qa` | 10 |
 | `test` | 23 |
 
-Total: 393 records, 3367014 bytes of JSONL.
+Total: 396 records, 3389657 bytes of JSONL.
