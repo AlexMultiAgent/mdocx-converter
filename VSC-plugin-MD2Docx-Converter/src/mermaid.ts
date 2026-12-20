@@ -25,8 +25,10 @@ import { randomUUID } from 'crypto';
  * had two defects: tilde-fenced diagrams were never rendered, and `[^\n]*`
  * also matched ```` ```mermaidjs ```` as a Mermaid diagram.
  *
- * One deliberate difference: the Dify `body` group *includes* the trailing
- * newline (`"graph TD\n"`), this capture group does not (`"graph TD"`) — the
+ * The info string is case-sensitive (`mermaid`, not `MERMAID`), and an empty
+ * block is recognised — both rules now match the Dify plugin. One deliberate
+ * difference remains: the Dify `body` group *includes* the trailing newline
+ * (`"graph TD\n"`), this capture group does not (`"graph TD"`) — the optional
  * `\r?\n` in front of the closing fence sits outside the group. It makes no
  * difference for rendering, but the VS Code side writes the original code
  * block back when a diagram fails to render, and one newline fewer is cleaner.
@@ -34,7 +36,7 @@ import { randomUUID } from 'crypto';
  * Capture group 1 is the fence itself (the closing fence is a backreference
  * to it), capture group 2 is the diagram body.
  */
-export const MERMAID_BLOCK_REGEX = /^[ \t]{0,3}(```+|~~~+)[ \t]*mermaid[ \t]*\r?\n([\s\S]*?)\r?\n^[ \t]{0,3}\1[ \t]*\r?$/gim;
+export const MERMAID_BLOCK_REGEX = /^[ \t]{0,3}(```+|~~~+)[ \t]*mermaid[ \t]*\r?\n([\s\S]*?)(?:\r?\n)?^[ \t]{0,3}\1[ \t]*\r?$/gm;
 
 export const MERMAID_REQUEST_TIMEOUT_MS = 30_000;
 export const MERMAID_MAX_ATTEMPTS = 3;
@@ -43,6 +45,38 @@ export const MERMAID_TOTAL_BUDGET_MS = 120_000;
 
 /** Largest response the client is willing to buffer. */
 export const MERMAID_MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+
+/** Per-conversion render caps — the same numbers the Dify plugin enforces. */
+export const MERMAID_MAX_DIAGRAMS = 50;
+export const MERMAID_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Tracks the diagram count and the total rendered bytes for one export.
+ *
+ * A diagram past the count cap is kept as a code block; a diagram whose
+ * rendered file would push the total past the byte cap is discarded (its
+ * caller deletes the file) and also kept as a code block.
+ */
+export class MermaidRenderBudget {
+    private totalBytes = 0;
+
+    constructor(
+        readonly maxDiagrams = MERMAID_MAX_DIAGRAMS,
+        readonly maxTotalBytes = MERMAID_MAX_TOTAL_BYTES
+    ) { }
+
+    allowsDiagram(index: number): boolean {
+        return index < this.maxDiagrams;
+    }
+
+    reserve(bytes: number): boolean {
+        if (this.totalBytes + bytes > this.maxTotalBytes) {
+            return false;
+        }
+        this.totalBytes += bytes;
+        return true;
+    }
+}
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 

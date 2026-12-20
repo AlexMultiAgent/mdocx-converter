@@ -23,7 +23,7 @@ import { findDocxPart } from './docxParts';
 import { getBundledReferenceDocxCandidates } from './templates';
 import { resolveDocumentTitle } from './document';
 import { execExecutable, shouldRunThroughShell, ProcessCancelledError, DEFAULT_MAX_BUFFER } from './process';
-import { mapWithConcurrency, MERMAID_TOTAL_BUDGET_MS, createMermaidFileName, findMermaidBlockAtPosition, isPngImage, normalizeMermaidOutputFormat, parseMermaidBlocks, renderMermaidViaInk, renderMermaidWithRetry, validateMermaidApiUrl } from './mermaid';
+import { mapWithConcurrency, MERMAID_TOTAL_BUDGET_MS, MermaidRenderBudget, createMermaidFileName, findMermaidBlockAtPosition, isPngImage, normalizeMermaidOutputFormat, parseMermaidBlocks, renderMermaidViaInk, renderMermaidWithRetry, validateMermaidApiUrl } from './mermaid';
 
 const OUTPUT_CHANNEL_NAME = 'mdocx-converter';
 const EXPORT_COMMAND_ID = 'mdocxConverter.exportToDocx';
@@ -865,6 +865,16 @@ async function prepareMarkdown(
     const assetsDir = path.join(tempDir, 'mermaid-assets');
     await fsp.mkdir(assetsDir, { recursive: true });
 
+    // The same caps the Dify plugin applies: at most 50 diagrams and 32 MB of
+    // rendered image data. Diagrams beyond either cap stay as code blocks.
+    const renderBudget = new MermaidRenderBudget();
+    const skippedForCount = Math.max(0, blocks.length - renderBudget.maxDiagrams);
+    if (skippedForCount > 0) {
+        outputChannel.appendLine(
+            `${skippedForCount} Mermaid diagram(s) skipped because the document exceeds the ${renderBudget.maxDiagrams}-diagram limit.`
+        );
+    }
+
     let localMermaid: ResolvedExecutable | undefined;
     if (settings.mermaidRenderer !== 'api') {
         localMermaid = await resolveMermaidCli(settings.mermaidCliPath, markdownPath, token);
@@ -909,6 +919,9 @@ async function prepareMarkdown(
             throwIfCancellationRequested(token);
 
             const fileName = `diagram-${index + 1}.${settings.mermaidOutputFormat}`;
+            if (!renderBudget.allowsDiagram(index)) {
+                return { fileName, succeeded: false };
+            }
 
             if (localMermaid) {
                 const inputPath = path.join(assetsDir, `diagram-${index + 1}.mmd`);
@@ -922,6 +935,11 @@ async function prepareMarkdown(
                     );
                     if (!(await exists(outputPath))) {
                         throw new Error(`Mermaid CLI did not write ${fileName}`);
+                    }
+                    if (!renderBudget.reserve((await fsp.stat(outputPath)).size)) {
+                        await fsp.rm(outputPath, { force: true });
+                        outputChannel.appendLine(renderBudgetExceededMessage(index, renderBudget));
+                        return { fileName, succeeded: false };
                     }
                     return { fileName, succeeded: true };
                 } catch (error) {
@@ -956,6 +974,11 @@ async function prepareMarkdown(
                         signal: abortController.signal
                     });
                     await fsp.writeFile(outputPath, image);
+                    if (!renderBudget.reserve(image.length)) {
+                        await fsp.rm(outputPath, { force: true });
+                        outputChannel.appendLine(renderBudgetExceededMessage(index, renderBudget));
+                        return { fileName: apiFileName, succeeded: false };
+                    }
                     usedApiFallback = true;
                     return { fileName: apiFileName, succeeded: true };
                 } catch (error) {
@@ -1017,6 +1040,10 @@ async function prepareMarkdown(
         tempDir,
         mermaidCount: blocks.length
     };
+}
+
+function renderBudgetExceededMessage(index: number, budget: MermaidRenderBudget): string {
+    return `Mermaid diagram ${index + 1} skipped: the rendered image exceeds the ${budget.maxTotalBytes / (1024 * 1024)}MB total limit.`;
 }
 
 function ensureTrailingBlankLine(markdownText: string): string {

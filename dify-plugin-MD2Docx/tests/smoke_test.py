@@ -145,6 +145,16 @@ class TestTemplateResolution:
 
 
 class TestMermaidPreprocessing:
+    def test_empty_mermaid_block_is_recognised(self):
+        from md2docx import MERMAID_BLOCK_RE
+
+        assert MERMAID_BLOCK_RE.search("```mermaid\n```") is not None
+
+    def test_the_info_string_is_case_sensitive(self):
+        from md2docx import MERMAID_BLOCK_RE
+
+        assert MERMAID_BLOCK_RE.search("```MERMAID\ngraph TD\n```") is None
+
     @pytest.fixture
     def md_with_mermaid(self):
         return """# Test Doc
@@ -189,6 +199,40 @@ Some text after.
         finally:
             if temp_dir and os.path.isdir(temp_dir):
                 shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+class TestResolveStyles:
+    class _Style:
+        def __init__(self, name, style_id):
+            self.name = name
+            self.style_id = style_id
+
+    class _Doc:
+        def __init__(self, styles):
+            self.styles = styles
+
+    def test_style_ids_are_still_used_when_a_name_already_matched(self):
+        from md2docx import _resolve_styles
+
+        doc = self._Doc([
+            self._Style("Source Code", "SourceCode"),
+            self._Style("Custom Verbatim", "VerbatimChar"),
+        ])
+
+        styles = _resolve_styles(
+            doc,
+            ("Source Code", "Verbatim Char"),
+            ("SourceCode", "VerbatimChar", "Code"),
+        )
+
+        assert [style.style_id for style in styles] == ["SourceCode", "VerbatimChar"]
+
+    def test_style_ids_are_not_consulted_for_names_without_ids(self):
+        from md2docx import _resolve_styles
+
+        doc = self._Doc([self._Style("List Number", "Normal")])
+
+        assert _resolve_styles(doc, ("Normal",)) == []
 
 
 class TestPandocMetadata:

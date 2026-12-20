@@ -10,6 +10,9 @@ const {
     MERMAID_BLOCK_REGEX,
     MERMAID_MAX_ATTEMPTS,
     MERMAID_RETRY_DELAYS_MS,
+    MERMAID_MAX_DIAGRAMS,
+    MERMAID_MAX_TOTAL_BYTES,
+    MermaidRenderBudget,
     findMermaidBlockAtPosition,
     mapWithConcurrency,
     normalizeMermaidOutputFormat,
@@ -75,6 +78,42 @@ test('parseMermaidBlocks accepts CRLF line endings', () => {
 
 test('parseMermaidBlocks requires the info string to be exactly mermaid', () => {
     assert.deepEqual(parseMermaidBlocks('```mermaidjs\ngraph TD\n```'), []);
+});
+
+test('parseMermaidBlocks requires the info string to be lowercase', () => {
+    assert.deepEqual(parseMermaidBlocks('```MERMAID\ngraph TD\n```'), []);
+});
+
+test('parseMermaidBlocks accepts an empty mermaid block', () => {
+    const blocks = parseMermaidBlocks('```mermaid\n```');
+    assert.equal(blocks.length, 1);
+    assert.equal(blocks[0].code, '');
+});
+
+test('parseMermaidBlocks still trims the closing newline from the body', () => {
+    const blocks = parseMermaidBlocks('```mermaid\ngraph TD\n```');
+    assert.equal(blocks.length, 1);
+    assert.equal(blocks[0].code, 'graph TD');
+});
+
+test('the default Mermaid caps match the Dify plugin', () => {
+    assert.equal(MERMAID_MAX_DIAGRAMS, 50);
+    assert.equal(MERMAID_MAX_TOTAL_BYTES, 32 * 1024 * 1024);
+});
+
+test('MermaidRenderBudget enforces the diagram cap', () => {
+    const budget = new MermaidRenderBudget(2, 100);
+    assert.equal(budget.allowsDiagram(0), true);
+    assert.equal(budget.allowsDiagram(1), true);
+    assert.equal(budget.allowsDiagram(2), false);
+});
+
+test('MermaidRenderBudget enforces the total byte cap', () => {
+    const budget = new MermaidRenderBudget(10, 10);
+    assert.equal(budget.reserve(6), true);
+    assert.equal(budget.reserve(5), false);
+    assert.equal(budget.reserve(4), true);
+    assert.equal(budget.reserve(1), false);
 });
 
 test('parseMermaidBlocks requires the closing fence to match the opening one', () => {

@@ -26,7 +26,7 @@ DIFY = 'dify-plugin-MD2Docx'
 out = subprocess.run(
     ['node', '-e',
      "const p=require('./%s/out/profiles.js');const t=require('./%s/out/templates.js');"
-     "console.log(JSON.stringify({presets:p.PROFILE_PRESETS, map:t.BUNDLED_REFERENCE_DOCX}))" % (VSC, VSC)],
+     "console.log(JSON.stringify({presets:p.PROFILE_PRESETS, map:t.BUNDLED_REFERENCE_DOCX, layout:p.TEMPLATE_LAYOUT}))" % (VSC, VSC)],
     capture_output=True, text=True, cwd='.',
 )
 if out.returncode != 0:
@@ -35,6 +35,7 @@ if out.returncode != 0:
 vsc = json.loads(out.stdout)
 vsc_presets = vsc['presets']
 vsc_map = vsc['map']
+vsc_layout = vsc['layout']
 
 # --- Dify side ---
 spec = importlib.util.spec_from_file_location('md2docx_probe', DIFY + '/src/md2docx.py')
@@ -69,6 +70,15 @@ CODE_STYLE_MAP = {
     'lineSpacing': 'line_spacing',
     'shadingFill': 'shading_fill',
 }
+
+
+def effective_line_rule(preset, twips_key, rule_key):
+    """The line rule both sides fall back to when the table leaves it out."""
+    rule = preset.get(rule_key)
+    if rule:
+        return rule
+    return 'exact' if preset.get(twips_key) is not None else 'auto'
+
 
 for profile in sorted(set(vsc_presets) | set(dify_presets)):
     v = vsc_presets.get(profile, {})
@@ -107,6 +117,24 @@ for profile in sorted(set(vsc_presets) | set(dify_presets)):
         if d_mult != v_mult:
             problems.append((profile, f'line_spacing: {d_mult!r} != {v_mult!r}'))
 
+    v_rule = effective_line_rule(v, 'lineSpacingTwips', 'lineSpacingRule')
+    d_rule = effective_line_rule(d, 'line_spacing_twips', 'line_spacing_rule')
+    if v_rule != d_rule:
+        problems.append((profile, f'line spacing rule: {d_rule!r} != {v_rule!r}'))
+
+    # Text colour: every non-template profile forces black, which the Dify
+    # side names with a module constant.
+    expected_color = getattr(mod, 'NON_TEMPLATE_TEXT_COLOR', None)
+    if v.get('color') != expected_color:
+        problems.append((profile, f'color: {expected_color!r} != {v.get("color")!r}'))
+
+    # The monospace font is a preset field on the VS Code side and feeds the
+    # derived pandoc metadata on the Dify side.
+    v_mono = v.get('monoFont')
+    d_mono = mod.PROFILE_METADATA.get(profile, {}).get('monofont')
+    if v_mono != d_mono:
+        problems.append((profile, f'monofont: {d_mono!r} != {v_mono!r}'))
+
     # The code style of the code blocks: the font, the size, the line spacing
     # and the shading.
     v_code = v.get('codeStyle')
@@ -133,6 +161,30 @@ for profile in sorted(set(vsc_map) | set(dify_map)):
         if v_name != d_name:
             problems.append((profile, f'template for {language}: {d_name!r} != {v_name!r}'))
 
+# --- template layout ---
+# The Dify side has no layout table: the templates are generated from the VS
+# Code one and copied over byte for byte (scripts/sync-templates.sh). Check
+# that the layout table still covers every profile the generator needs.
+REQUIRED_LAYOUT_KEYS = (
+    'justification', 'indentTwips', 'headingAlign',
+    'headingBeforeTwips', 'headingAfterTwips',
+    'pageNumberFont', 'pageNumberSizePt',
+)
+for profile in sorted(vsc_presets):
+    layout = vsc_layout.get(profile)
+    if profile == 'template':
+        if layout:
+            problems.append((profile, 'TEMPLATE_LAYOUT should not define the template profile'))
+        continue
+    if not layout:
+        problems.append((profile, 'TEMPLATE_LAYOUT is missing on the VS Code side'))
+        continue
+    for key in REQUIRED_LAYOUT_KEYS:
+        if key not in layout:
+            problems.append((profile, f'TEMPLATE_LAYOUT is missing {key}'))
+for profile in sorted(set(vsc_layout) - set(vsc_presets)):
+    problems.append((profile, 'TEMPLATE_LAYOUT defines a profile that has no preset'))
+
 print('profiles compared:', sorted(set(vsc_presets) | set(dify_presets)))
 print('template maps compared:', sorted(set(vsc_map) | set(dify_map)))
 if problems:
@@ -140,4 +192,5 @@ if problems:
     for profile, what in problems:
         print(f'  {profile}: {what}')
     sys.exit(1)
-print('\nEvery font, size, margin, line-spacing value and template file matches on both sides.')
+print('\nEvery font, size, margin, line-spacing value, colour, monospace font, code style and template file matches on both sides.')
+print('The VS Code template layout covers every profile.')

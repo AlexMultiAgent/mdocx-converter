@@ -236,15 +236,8 @@ class TestPandocEndToEnd:
     NOT require any specific reference template — they verify that
     `convert_via_pandoc` returns a valid, openable DOCX (zip with a
     word/document.xml entry), which is the property that the rest of the
-    pipeline depends on.
+    pipeline depends on. Tests use the module-level `pandoc_available` fixture.
     """
-
-    @pytest.fixture(scope="module")
-    def pandoc_available(self):
-        from md2docx import _ensure_pandoc
-        _ensure_pandoc()
-        import pypandoc
-        assert pypandoc.get_pandoc_version() is not None
 
     def test_minimal_conversion_returns_valid_docx(self, pandoc_available):
         """The most basic regression: "# Hi" must round-trip into a valid DOCX

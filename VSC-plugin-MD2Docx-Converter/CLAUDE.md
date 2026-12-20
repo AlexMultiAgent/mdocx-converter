@@ -211,6 +211,7 @@ The Ink fallback is a network client, so `src/mermaid.ts` bounds every dimension
 - **No SSRF filter here, deliberately.** The Dify plugin refuses loopback, link-local and cloud-metadata targets, because its URL arrives as an LLM-supplied tool parameter. Here the URL comes from the user's own `mdocxConverter.mermaidApiUrl` setting, so only the cheap structural checks are worth doing.
 - **Retry** — `renderMermaidWithRetry()` retries **any** failure (not only transient ones) up to `MERMAID_MAX_ATTEMPTS = 3` times, with 1 s and 2 s backoff. A cancelled request is never retried, and a retry is skipped when its delay would sleep past the deadline.
 - **Limits** — 30 s per request (`MERMAID_REQUEST_TIMEOUT_MS`), 20 MB per response (`MERMAID_MAX_RESPONSE_BYTES`), and 120 s for the whole stage (`MERMAID_TOTAL_BUDGET_MS`), shared by every diagram of one export so ten diagrams cannot each burn the full budget.
+- **Caps** — at most 50 diagrams and 32 MB of rendered image data per export (`MermaidRenderBudget` in `src/mermaid.ts`), the same limits the Dify plugin applies. A diagram beyond either cap stays as a code block and the export still succeeds.
 
 ### Legacy config fallback
 

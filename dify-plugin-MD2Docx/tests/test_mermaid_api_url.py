@@ -115,3 +115,42 @@ def test_non_string_api_url_is_rejected_as_value_error():
 def test_ipv4_mapped_loopback_is_recognised():
     """The IPv4 loopback in an IPv6 address is still the loopback."""
     assert ipaddress.ip_address("::ffff:127.0.0.1").ipv4_mapped is not None
+
+
+def test_user_agent_carries_the_manifest_version():
+    import yaml
+
+    from _mermaid_render import PLUGIN_USER_AGENT
+
+    manifest_path = os.path.join(os.path.dirname(__file__), "..", "manifest.yaml")
+    with open(manifest_path, encoding="utf-8") as handle:
+        version = yaml.safe_load(handle)["version"]
+
+    assert PLUGIN_USER_AGENT.startswith(f"md2docx-dify-plugin/{version} ")
+
+
+def test_api_url_is_trimmed_before_the_request(monkeypatch):
+    import _mermaid_render
+
+    seen = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def iter_content(self, chunk_size):
+            return [b"\x89PNG\r\n\x1a\nabc"]
+
+        def close(self):
+            return None
+
+    def fake_get(url, **kwargs):
+        seen["url"] = url
+        return Response()
+
+    monkeypatch.setattr("_mermaid_render.requests.get", fake_get)
+    _mermaid_render.render_mermaid_via_api(
+        "graph TD; A-->B", api_url="  http://10.0.0.5:8080  ", timeout=1
+    )
+
+    assert seen["url"].startswith("http://10.0.0.5:8080/img/pako:")

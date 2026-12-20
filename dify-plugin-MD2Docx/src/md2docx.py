@@ -307,6 +307,9 @@ HEADING_ALIASES = {
 CODE_STYLE_NAMES = ("Source Code", "Verbatim Char", "Code")
 CODE_STYLE_IDS = ("SourceCode", "VerbatimChar", "Code")
 
+# Every profile except `template` forces body and heading text to black.
+NON_TEMPLATE_TEXT_COLOR = "000000"
+
 
 # ── Language detection ───────────────────────────────────────
 
@@ -1059,14 +1062,16 @@ def _resolve_styles(doc: Document, names: tuple[str, ...],
                      ids: tuple[str, ...] = ()) -> list:
     """Find the styles an override applies to.
 
-    Names are matched against the style's display name. Style ids are only
-    consulted when no name matches, because ids are not portable between
-    templates and would otherwise hit unrelated styles.
+    A style matches when its display name is in ``names`` or its style id is
+    in ``ids``. Body and heading styles pass no ids, so they are matched by
+    name only — ids are not portable between templates. The code styles pass
+    their pandoc ids as a second chance, so a custom template that names the
+    style differently still receives the override.
     """
-    by_name = [style for style in doc.styles if style.name in names]
-    if by_name:
-        return by_name
-    return [style for style in doc.styles if style.style_id in ids]
+    return [
+        style for style in doc.styles
+        if style.name in names or (ids and style.style_id in ids)
+    ]
 
 
 # The child order `w:rPr` and `w:pPr` require (ECMA-376). Word repairs a
@@ -1279,7 +1284,7 @@ def apply_style_overrides(doc: Document, style_profile: str, params: dict) -> li
     h3_size = parse_pt(params.get("heading3_size_pt")) or profile.get("heading3_size_pt")
 
     # Normal style + aliases (BodyText, Compact, etc.)
-    effective_color = "000000" if style_profile != "template" else None
+    effective_color = NON_TEMPLATE_TEXT_COLOR if style_profile != "template" else None
     if not _apply_to_styles(doc, NORMAL_STYLE_NAMES,
                              font=body_font, cjk_font=body_cjk, size=body_size,
                              color=effective_color, line_spacing=line_spacing):
