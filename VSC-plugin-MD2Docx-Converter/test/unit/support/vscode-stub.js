@@ -221,6 +221,7 @@ function createVscodeStub(options = {}) {
         Range,
         Selection,
         ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
+        ExtensionMode: { Production: 1, Development: 2, Test: 3 },
         env: { openExternal: async () => true },
         Disposable: class {
             constructor(callOnDispose) {
@@ -265,6 +266,7 @@ function createExtensionContext() {
     const globalState = new Map();
     return {
         extensionPath: EXTENSION_ROOT,
+        extensionMode: 3,
         subscriptions: [],
         globalState: {
             get(key, defaultValue) {

@@ -1,11 +1,16 @@
 {
   "name": "mdocx-converter",
   "displayName": "MD2Docx Converter",
-  "description": "Export Markdown files to DOCX with Pandoc, Mermaid diagrams, bundled reference templates, and document profiles.",
+  "description": "Export Markdown to Word (.docx) in VS Code with Pandoc, Mermaid diagrams, 10 bundled reference templates, and academic, technical, business, official and thesis document profiles.",
   "icon": "assets/icon.png",
   "version": "0.5.3",
   "publisher": "alexmultiagent",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/AlexMultiAgent/mdocx-converter",
+  "galleryBanner": {
+    "color": "#1c64f2",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/AlexMultiAgent/mdocx-converter.git"
@@ -26,19 +31,22 @@
   "keywords": [
     "markdown",
     "docx",
+    "word",
     "pandoc",
     "mermaid",
-    "word"
+    "markdown to word",
+    "markdown to docx",
+    "md to docx",
+    "md to word",
+    "export word",
+    "export docx",
+    "reference docx",
+    "template",
+    "thesis",
+    "academic paper"
   ],
   "activationEvents": [
-    "onCommand:mdocxConverter.exportToDocx",
-    "onCommand:mdocxConverter.exportAcademicPaper",
-    "onCommand:mdocxConverter.exportTechnicalDocument",
-    "onCommand:mdocxConverter.exportBusinessReport",
-    "onCommand:mdocxConverter.exportOfficialDocument",
-    "onCommand:mdocxConverter.exportThesis",
-    "onCommand:mdocxConverter.renderMermaidToImage",
-    "onCommand:mdocxConverter.checkEnvironment"
+    "onStartupFinished"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -87,6 +95,12 @@
       {
         "command": "mdocxConverter.checkEnvironment",
         "title": "Check Export Environment",
+        "category": "MD2Docx Converter"
+      },
+      {
+        "command": "mdocxConverter.installPandoc",
+        "title": "Install Pandoc (MDocx)",
+        "shortTitle": "Install Pandoc",
         "category": "MD2Docx Converter"
       }
     ],
@@ -163,6 +177,9 @@
         },
         {
           "command": "mdocxConverter.checkEnvironment"
+        },
+        {
+          "command": "mdocxConverter.installPandoc"
         }
       ]
     },
@@ -170,6 +187,45 @@
       {
         "id": "mdocxConverter.exportSubmenu",
         "label": "Export Markdown to DOCX (MDocx)"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "mdocxConverter.gettingStarted",
+        "title": "Get started with MD2Docx Converter",
+        "description": "Export Markdown files to Word (.docx) with Pandoc, Mermaid diagrams and bundled reference templates.",
+        "steps": [
+          {
+            "id": "installPandoc",
+            "title": "Install Pandoc",
+            "description": "Pandoc is required to convert Markdown to DOCX. Click **Install Pandoc** to install it automatically with winget on Windows or Homebrew on macOS, or follow the [installation guide](https://pandoc.org/installing.html).\n\n[Install Pandoc](command:mdocxConverter.installPandoc)",
+            "completionEvents": [
+              "onCommand:mdocxConverter.installPandoc",
+              "onCommand:mdocxConverter.checkEnvironment"
+            ]
+          },
+          {
+            "id": "exportFirstDocument",
+            "title": "Export a Markdown file",
+            "description": "Open a `.md` file, right-click it and choose **Export Markdown to DOCX (MDocx)** → a document type. The extension picks the matching English or Chinese reference template automatically.\n\nMermaid diagrams are rendered automatically when `mmdc` is installed, with a Mermaid Ink API fallback.",
+            "completionEvents": [
+              "onCommand:mdocxConverter.exportToDocx",
+              "onCommand:mdocxConverter.exportAcademicPaper",
+              "onCommand:mdocxConverter.exportTechnicalDocument",
+              "onCommand:mdocxConverter.exportBusinessReport",
+              "onCommand:mdocxConverter.exportOfficialDocument",
+              "onCommand:mdocxConverter.exportThesis"
+            ]
+          },
+          {
+            "id": "checkEnvironment",
+            "title": "Verify your setup",
+            "description": "Run **Check Export Environment** to confirm Pandoc, the Mermaid renderer and the bundled templates are ready.",
+            "completionEvents": [
+              "onCommand:mdocxConverter.checkEnvironment"
+            ]
+          }
+        ]
       }
     ],
     "configuration": {

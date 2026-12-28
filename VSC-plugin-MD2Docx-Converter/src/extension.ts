@@ -23,6 +23,7 @@ import { findDocxPart } from './docxParts';
 import { getBundledReferenceDocxCandidates } from './templates';
 import { resolveDocumentTitle } from './document';
 import { execExecutable, shouldRunThroughShell, ProcessCancelledError, DEFAULT_MAX_BUFFER } from './process';
+import { buildTerminalInstallCommand, getPandocInstallers, PANDOC_INSTALL_GUIDE_URL } from './pandocInstall';
 import { mapWithConcurrency, MERMAID_TOTAL_BUDGET_MS, MermaidRenderBudget, createMermaidFileName, findMermaidBlockAtPosition, isPngImage, normalizeMermaidOutputFormat, parseMermaidBlocks, renderMermaidViaInk, renderMermaidWithRetry, validateMermaidApiUrl } from './mermaid';
 
 const OUTPUT_CHANNEL_NAME = 'mdocx-converter';
@@ -34,6 +35,8 @@ const EXPORT_OFFICIAL_DOCUMENT_COMMAND_ID = 'mdocxConverter.exportOfficialDocume
 const EXPORT_THESIS_COMMAND_ID = 'mdocxConverter.exportThesis';
 const RENDER_MERMAID_COMMAND_ID = 'mdocxConverter.renderMermaidToImage';
 const CHECK_ENVIRONMENT_COMMAND_ID = 'mdocxConverter.checkEnvironment';
+const INSTALL_PANDOC_COMMAND_ID = 'mdocxConverter.installPandoc';
+const PANDOC_ONBOARDING_SHOWN_KEY = 'mdocxConverter.pandocOnboardingShown';
 const CONFIGURATION_SECTION = 'mdocxConverter';
 const LEGACY_CONFIGURATION_SECTION = 'paperifyMd';
 const MERMAID_API_NOTICE_HOSTS_KEY = 'mdocxConverter.mermaidApiNoticeHosts';
@@ -99,6 +102,17 @@ class ExportCancelledError extends UserFacingError {
     constructor() {
         super(EXPORT_CANCELLED_MESSAGE);
         this.name = 'ExportCancelledError';
+    }
+}
+
+/**
+ * Pandoc is missing, so the caller can offer the one-click install action
+ * instead of only showing the text diagnostic.
+ */
+class PandocMissingError extends UserFacingError {
+    constructor(message: string) {
+        super(message);
+        this.name = 'PandocMissingError';
     }
 }
 
@@ -177,6 +191,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const renderMermaidDisposable = vscode.commands.registerCommand(RENDER_MERMAID_COMMAND_ID, async () => {
         await renderMermaidToImage(outputChannel);
     });
+    const installPandocDisposable = vscode.commands.registerCommand(INSTALL_PANDOC_COMMAND_ID, async () => {
+        await installPandoc(outputChannel);
+    });
 
     context.subscriptions.push(
         exportDisposable,
@@ -186,8 +203,15 @@ export function activate(context: vscode.ExtensionContext): void {
         exportOfficialDocumentDisposable,
         exportThesisDisposable,
         renderMermaidDisposable,
-        checkEnvironmentDisposable
+        checkEnvironmentDisposable,
+        installPandocDisposable
     );
+
+    // The onboarding prompt is for real users only: it must not appear in the
+    // test host or add an unexpected notification to a test run.
+    if (context.extensionMode !== vscode.ExtensionMode.Test) {
+        void promptPandocOnboarding(context, outputChannel);
+    }
 }
 
 export function deactivate(): void {
@@ -331,6 +355,11 @@ async function runExport(
         }
 
         outputChannel.appendLine(`Export failed: ${message}`);
+        if (error instanceof PandocMissingError) {
+            void showMessageWithInstallAction(vscode.window.showErrorMessage, message);
+            return;
+        }
+
         void vscode.window.showErrorMessage(message);
     } finally {
         if (stagingPath) {
@@ -459,7 +488,10 @@ async function checkEnvironment(uri: vscode.Uri | undefined, outputChannel: vsco
     outputChannel.appendLine(`Active style profile: ${settings.styleProfile}`);
 
     if (!pandoc) {
-        void vscode.window.showWarningMessage('Pandoc is missing. Install Pandoc before exporting DOCX files.');
+        void showMessageWithInstallAction(
+            vscode.window.showWarningMessage,
+            'Pandoc is missing. Install Pandoc before exporting DOCX files.'
+        );
     }
 
     // Which Mermaid path has to work depends on the renderer.
@@ -1064,9 +1096,193 @@ async function requirePandoc(
 ): Promise<ResolvedExecutable> {
     const pandoc = await resolvePandoc(configuredPath, token);
     if (!pandoc) {
-        throw new UserFacingError(`Pandoc was not found. ${getPandocInstallHelp()}`);
+        throw new PandocMissingError(`Pandoc was not found. ${getPandocInstallHelp()}`);
     }
     return pandoc;
+}
+
+const INSTALL_PANDOC_ACTION = 'Install Pandoc';
+
+/**
+ * Show a Pandoc-missing message with a one-click **Install Pandoc** action.
+ *
+ * The message is awaited because the notification's button answer arrives as
+ * the promise result; the callers do not wait for the install itself.
+ */
+async function showMessageWithInstallAction(
+    show: (message: string, ...items: string[]) => Thenable<string | undefined>,
+    message: string
+): Promise<void> {
+    const choice = await show(message, INSTALL_PANDOC_ACTION);
+    if (choice === INSTALL_PANDOC_ACTION) {
+        await vscode.commands.executeCommand(INSTALL_PANDOC_COMMAND_ID);
+    }
+}
+
+/**
+ * On first activation, point a user without Pandoc at the one-click install
+ * instead of letting the first export fail. Shown at most once.
+ */
+async function promptPandocOnboarding(
+    context: vscode.ExtensionContext,
+    outputChannel: vscode.OutputChannel
+): Promise<void> {
+    if (context.globalState.get<boolean>(PANDOC_ONBOARDING_SHOWN_KEY, false)) {
+        return;
+    }
+
+    // Only ask in a trusted workspace: the export commands are disabled in an
+    // untrusted one, so the prompt would be noise.
+    if (vscode.workspace.isTrusted === false) {
+        return;
+    }
+
+    const scopeUri = vscode.Uri.file(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd());
+    const settings = readSettings(scopeUri);
+
+    try {
+        const pandoc = await resolvePandoc(settings.pandocPath);
+        await context.globalState.update(PANDOC_ONBOARDING_SHOWN_KEY, true);
+        if (pandoc) {
+            return;
+        }
+    } catch {
+        // A probe that failed unexpectedly must not block activation.
+        return;
+    }
+
+    const checkLabel = 'Check Export Environment';
+    const choice = await vscode.window.showInformationMessage(
+        'MD2Docx Converter needs Pandoc to export DOCX files. Install it now?',
+        INSTALL_PANDOC_ACTION,
+        checkLabel
+    );
+
+    if (choice === INSTALL_PANDOC_ACTION) {
+        await vscode.commands.executeCommand(INSTALL_PANDOC_COMMAND_ID);
+    } else if (choice === checkLabel) {
+        await vscode.commands.executeCommand(CHECK_ENVIRONMENT_COMMAND_ID);
+    }
+
+    outputChannel.appendLine('Pandoc onboarding prompt shown.');
+}
+
+/**
+ * Install Pandoc with the platform package manager.
+ *
+ * Windows (winget) and macOS (Homebrew) run unattended inside the progress
+ * notification. The Linux package managers need `sudo`, so their command is
+ * sent to an integrated terminal where the password prompt can be answered.
+ */
+async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void> {
+    if (!requireTrustedWorkspace()) {
+        return;
+    }
+
+    const scopeUri = vscode.Uri.file(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd());
+    const settings = readSettings(scopeUri);
+
+    const existing = await resolvePandoc(settings.pandocPath);
+    if (existing) {
+        void vscode.window.showInformationMessage(`Pandoc is already installed: ${existing.versionLine}`);
+        return;
+    }
+
+    const installers = getPandocInstallers(process.platform);
+    let installer: typeof installers[number] | undefined;
+    let installerCommand: ResolvedExecutable | undefined;
+    for (const candidate of installers) {
+        const resolved = await resolveExecutable(candidate.commandCandidates, ['--version']);
+        if (resolved) {
+            installer = candidate;
+            installerCommand = resolved;
+            break;
+        }
+    }
+
+    if (!installer || !installerCommand) {
+        await showManualPandocInstallHelp(outputChannel);
+        return;
+    }
+
+    const chosenInstaller = installer;
+    const chosenCommand = installerCommand;
+
+    if (chosenInstaller.interactive) {
+        const terminal = vscode.window.createTerminal('Install Pandoc');
+        terminal.show();
+        terminal.sendText(buildTerminalInstallCommand(chosenInstaller, chosenCommand.command), true);
+        outputChannel.appendLine(`Installing Pandoc in the terminal: ${chosenInstaller.displayCommand}`);
+        void vscode.window.showInformationMessage(
+            'Pandoc installation started in the terminal. Run "Check Export Environment" when it finishes.'
+        );
+        return;
+    }
+
+    outputChannel.appendLine(`Installing Pandoc with ${chosenInstaller.manager}: ${chosenInstaller.displayCommand}`);
+    try {
+        await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: 'Installing Pandoc',
+                cancellable: true
+            },
+            async (progress, token) => {
+                progress.report({ message: chosenInstaller.displayCommand });
+                const result = await runExecutable(chosenCommand.command, chosenInstaller.args, {
+                    shell: chosenCommand.useShell,
+                    token
+                });
+                if (result.stdout.trim()) {
+                    outputChannel.appendLine(result.stdout.trim());
+                }
+                if (result.stderr.trim()) {
+                    outputChannel.appendLine(result.stderr.trim());
+                }
+            }
+        );
+    } catch (error) {
+        if (error instanceof ProcessCancelledError) {
+            outputChannel.appendLine('Pandoc installation cancelled.');
+            void vscode.window.showInformationMessage('Pandoc installation cancelled.');
+            return;
+        }
+
+        outputChannel.appendLine(`Pandoc installation failed: ${getErrorMessage(error)}`);
+        await showManualPandocInstallHelp(
+            outputChannel,
+            'Pandoc could not be installed automatically. Open the installation guide or check the output panel for details.'
+        );
+        return;
+    }
+
+    const installed = await resolvePandoc(settings.pandocPath);
+    if (installed) {
+        outputChannel.appendLine(`OK Pandoc: ${installed.command}`);
+        outputChannel.appendLine(`   ${installed.versionLine}`);
+        void vscode.window.showInformationMessage(`Pandoc installed: ${installed.versionLine}`);
+        return;
+    }
+
+    // The package manager finished, but the binary is not visible yet — a
+    // fresh PATH needs a reload on some systems.
+    void vscode.window.showInformationMessage(
+        'Pandoc installation finished, but Pandoc was not detected yet. Reload the window or run "Check Export Environment".'
+    );
+}
+
+async function showManualPandocInstallHelp(outputChannel: vscode.OutputChannel, message?: string): Promise<void> {
+    const installHelp = getPandocInstallHelp();
+    outputChannel.appendLine(installHelp);
+
+    const openGuideLabel = 'Open Install Guide';
+    const choice = await vscode.window.showWarningMessage(
+        message ?? `Pandoc could not be installed automatically. ${installHelp}`,
+        openGuideLabel
+    );
+    if (choice === openGuideLabel) {
+        await vscode.env.openExternal(vscode.Uri.parse(PANDOC_INSTALL_GUIDE_URL));
+    }
 }
 
 function getPandocInstallHelp(): string {
@@ -1119,6 +1335,21 @@ function getPandocCandidates(configuredPath: string): string[] {
             ...findWingetPandocCandidates(localAppData),
             programFiles ? path.join(programFiles, 'Pandoc', 'pandoc.exe') : '',
             programFilesX86 ? path.join(programFilesX86, 'Pandoc', 'pandoc.exe') : ''
+        );
+    } else if (process.platform === 'darwin') {
+        // The Extension Host often has a narrower PATH than a login shell, so
+        // the Homebrew and MacPorts prefixes are probed explicitly.
+        candidates.push(
+            '/opt/homebrew/bin/pandoc',
+            '/usr/local/bin/pandoc',
+            '/opt/local/bin/pandoc'
+        );
+    } else {
+        candidates.push(
+            '/usr/bin/pandoc',
+            '/usr/local/bin/pandoc',
+            '/snap/bin/pandoc',
+            '/home/linuxbrew/.linuxbrew/bin/pandoc'
         );
     }
 

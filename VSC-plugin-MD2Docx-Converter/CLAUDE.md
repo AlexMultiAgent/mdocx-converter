@@ -85,7 +85,7 @@ Markdown file
         Edits word/document.xml — page margins (w:pgMar)
 ```
 
-### Command registration (8 commands)
+### Command registration (9 commands)
 
 | Command ID | Trigger |
 |---|---|
@@ -97,6 +97,9 @@ Markdown file
 | `mdocxConverter.exportThesis` | Right-click submenu — forces `styleProfile=thesis, referenceLanguage=auto` (GB/T 7713) |
 | `mdocxConverter.renderMermaidToImage` | Command palette and editor context menu — renders the selected Mermaid block (or the one under the cursor) to a PNG next to the document and inserts the reference |
 | `mdocxConverter.checkEnvironment` | Checks pandoc and mmdc availability, the Mermaid renderer mode, the Mermaid Ink API reachability, the number of bundled templates and the active style profile |
+| `mdocxConverter.installPandoc` | Installs Pandoc with winget (Windows) or Homebrew (macOS) in a progress notification, or sends `sudo apt-get`/`dnf`/`pacman` to an integrated terminal on Linux; `src/pandocInstall.ts` holds the platform table |
+
+The first activation (`onStartupFinished`) probes Pandoc once and, when it is missing, shows a one-time notification with **Install Pandoc** and **Check Export Environment** actions; `package.json` also contributes a `mdocxConverter.gettingStarted` walkthrough. In the test host (`ExtensionMode.Test`) the onboarding prompt is skipped.
 
 The 5 submenu commands override `styleProfile` and `referenceLanguage` regardless of user settings. This is the primary UX: right-click an `.md` file → choose document type → get auto language detection + template selection.
 

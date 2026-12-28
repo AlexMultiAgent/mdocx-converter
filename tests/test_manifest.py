@@ -16,11 +16,11 @@ def test_manifest_reports_both_products():
     assert kinds == ['dify-plugin', 'vscode-extension']
 
 
-def test_manifest_carries_the_25_settings_and_8_commands():
+def test_manifest_carries_the_25_settings_and_9_commands():
     result = build()
     vsc = next(p for p in result['products'] if p['id'] == 'vscode-extension')
     assert len(vsc['settings']) == 25
-    assert len(vsc['commands']) == 8
+    assert len(vsc['commands']) == 9
     assert vsc['settings'][0]['key'].startswith('mdocxConverter.')
 
 
