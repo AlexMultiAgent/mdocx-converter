@@ -352,6 +352,11 @@
         },
         {
           "category": "MD2Docx Converter",
+          "id": "mdocxConverter.exportFolder",
+          "title": "Export Folder of Markdown to DOCX (MDocx)"
+        },
+        {
+          "category": "MD2Docx Converter",
           "id": "mdocxConverter.exportOfficialDocument",
           "title": "Export as Official Document (MDocx)"
         },
@@ -369,6 +374,16 @@
           "category": "MD2Docx Converter",
           "id": "mdocxConverter.exportToDocx",
           "title": "Export Markdown to DOCX (MDocx)"
+        },
+        {
+          "category": "MD2Docx Converter",
+          "id": "mdocxConverter.exportWithStylePicker",
+          "title": "Export with Chosen Style (MDocx)"
+        },
+        {
+          "category": "MD2Docx Converter",
+          "id": "mdocxConverter.installMermaidCli",
+          "title": "Install Mermaid CLI (MDocx)"
         },
         {
           "category": "MD2Docx Converter",
