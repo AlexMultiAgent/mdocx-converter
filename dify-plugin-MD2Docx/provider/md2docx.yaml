@@ -14,12 +14,8 @@ identity:
   tags:
     - "utilities"
     - "productivity"
-    - "markdown"
-    - "docx"
-    - "word"
-    - "document"
-    - "converter"
-    - "mermaid"
+    - "education"
+    - "business"
 
 tools:
   - "tools/md_to_docx.yaml"
