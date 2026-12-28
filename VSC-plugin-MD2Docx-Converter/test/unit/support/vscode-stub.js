@@ -104,6 +104,7 @@ function createVscodeStub(options = {}) {
         openDialogResponses: [],
         openedExternal: [],
         terminals: [],
+        outputShowCalls: 0,
         progress: {
             options: undefined,
             reports: [],
@@ -125,7 +126,9 @@ function createVscodeStub(options = {}) {
         clear() {
             state.outputLines.length = 0;
         },
-        show() { },
+        show() {
+            state.outputShowCalls += 1;
+        },
         hide() { },
         dispose() { }
     };

@@ -21,7 +21,7 @@ import { buildDocxStyleOverrides, upsertStyleOverride, upsertXmlAttribute, norma
 import type { DocxStyleOverride } from './docxStyles';
 import { findDocxPart } from './docxParts';
 import { getBundledReferenceDocxCandidates } from './templates';
-import { collectMarkdownFiles, resolveDocumentTitle } from './document';
+import { collectMarkdownFiles, isSameDocumentPath, resolveDocumentTitle } from './document';
 import { execExecutable, shouldRunThroughShell, ProcessCancelledError, DEFAULT_MAX_BUFFER } from './process';
 import { buildTerminalInstallCommand, getPandocInstallers, PANDOC_INSTALL_GUIDE_URL } from './pandocInstall';
 import { getMermaidCliInstaller, MERMAID_CLI_DOCS_URL, MERMAID_CLI_INSTALL_COMMAND, NODE_DOWNLOAD_URL } from './mermaidInstall';
@@ -321,6 +321,32 @@ async function runExport(
     }
 }
 
+const SAVE_AND_EXPORT_ACTION = 'Save and Export';
+const EXPORT_SAVED_VERSION_ACTION = 'Export Saved Version';
+const EXPORT_SAVED_VERSIONS_ACTION = 'Export Saved Versions';
+const SHOW_OUTPUT_ACTION = 'Show Output';
+
+function findDirtyDocuments(filePaths: string[]): vscode.TextDocument[] {
+    return vscode.workspace.textDocuments.filter(
+        (document) => document.isDirty
+            && filePaths.some((filePath) => isSameDocumentPath(document.uri.fsPath, filePath))
+    );
+}
+
+async function saveDirtyDocuments(
+    dirtyDocuments: vscode.TextDocument[],
+    outputChannel: vscode.OutputChannel
+): Promise<boolean> {
+    for (const document of dirtyDocuments) {
+        const saved = await document.save();
+        if (!saved) {
+            outputChannel.appendLine(`The file could not be saved: ${document.uri.fsPath}`);
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * Ask how to handle a Markdown file that has unsaved editor changes.
  *
@@ -332,23 +358,19 @@ async function confirmExportWithUnsavedChanges(
     markdownUri: vscode.Uri,
     outputChannel: vscode.OutputChannel
 ): Promise<boolean> {
-    const dirtyDocument = vscode.workspace.textDocuments.find(
-        (document) => document.uri.fsPath === markdownUri.fsPath && document.isDirty
-    );
+    const dirtyDocument = findDirtyDocuments([markdownUri.fsPath])[0];
     if (!dirtyDocument) {
         return true;
     }
 
-    const saveLabel = 'Save and Export';
-    const exportSavedLabel = 'Export Saved Version';
     const choice = await vscode.window.showWarningMessage(
         `${path.basename(markdownUri.fsPath)} has unsaved changes. Save them before exporting?`,
-        saveLabel,
-        exportSavedLabel
+        SAVE_AND_EXPORT_ACTION,
+        EXPORT_SAVED_VERSION_ACTION
     );
 
-    if (choice === saveLabel) {
-        const saved = await dirtyDocument.save();
+    if (choice === SAVE_AND_EXPORT_ACTION) {
+        const saved = await saveDirtyDocuments([dirtyDocument], outputChannel);
         if (!saved) {
             outputChannel.appendLine('The file could not be saved.');
             return false;
@@ -356,8 +378,41 @@ async function confirmExportWithUnsavedChanges(
         return true;
     }
 
-    if (choice === exportSavedLabel) {
+    if (choice === EXPORT_SAVED_VERSION_ACTION) {
         outputChannel.appendLine('Exporting the saved version of the file; unsaved changes are not included.');
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Ask once about all open Markdown files in a batch that have unsaved edits.
+ */
+async function confirmFolderExportWithUnsavedChanges(
+    markdownFiles: string[],
+    outputChannel: vscode.OutputChannel
+): Promise<boolean> {
+    const dirtyDocuments = findDirtyDocuments(markdownFiles);
+    if (dirtyDocuments.length === 0) {
+        return true;
+    }
+
+    const choice = await vscode.window.showWarningMessage(
+        `${dirtyDocuments.length} open Markdown file(s) in this folder have unsaved changes. Save them before exporting?`,
+        SAVE_AND_EXPORT_ACTION,
+        EXPORT_SAVED_VERSIONS_ACTION
+    );
+
+    if (choice === SAVE_AND_EXPORT_ACTION) {
+        if (!(await saveDirtyDocuments(dirtyDocuments, outputChannel))) {
+            return false;
+        }
+        return true;
+    }
+
+    if (choice === EXPORT_SAVED_VERSIONS_ACTION) {
+        outputChannel.appendLine(`Exporting the saved versions of ${dirtyDocuments.length} file(s); unsaved changes are not included.`);
         return true;
     }
 
@@ -647,6 +702,11 @@ async function exportFolder(
     outputChannel.show(true);
     outputChannel.appendLine(`Starting batch export of ${markdownFiles.length} Markdown file(s) from ${folderPath}`);
 
+    if (!(await confirmFolderExportWithUnsavedChanges(markdownFiles, outputChannel))) {
+        outputChannel.appendLine('Batch export cancelled: the folder contains unsaved changes.');
+        return;
+    }
+
     let succeeded = 0;
     const failures: string[] = [];
     let cancelled = false;
@@ -705,9 +765,20 @@ async function exportFolder(
     if (failures.length === 0) {
         void vscode.window.showInformationMessage(`Exported ${succeeded} DOCX file(s).`);
     } else {
-        void vscode.window.showWarningMessage(
-            `Exported ${succeeded} of ${markdownFiles.length} file(s); ${failures.length} failed. See the output panel for details.`
+        void showBatchFailureSummaryWithOutputAction(
+            `Exported ${succeeded} of ${markdownFiles.length} file(s); ${failures.length} failed. See the output panel for details.`,
+            outputChannel
         );
+    }
+}
+
+async function showBatchFailureSummaryWithOutputAction(
+    message: string,
+    outputChannel: vscode.OutputChannel
+): Promise<void> {
+    const choice = await vscode.window.showWarningMessage(message, SHOW_OUTPUT_ACTION);
+    if (choice === SHOW_OUTPUT_ACTION) {
+        outputChannel.show(true);
     }
 }
 

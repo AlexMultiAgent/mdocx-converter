@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { collectMarkdownFiles, extractDocumentTitle, resolveDocumentTitle, sanitizeFileName } = require('../../out/document.js');
+const { collectMarkdownFiles, extractDocumentTitle, isSameDocumentPath, resolveDocumentTitle, sanitizeFileName } = require('../../out/document.js');
 
 test('extractDocumentTitle returns the first ATX heading', () => {
     assert.equal(extractDocumentTitle('# 标题\n\n正文'), '标题');
@@ -91,4 +91,14 @@ test('collectMarkdownFiles skips hidden folders and node_modules', async (t) => 
 
     const files = await collectMarkdownFiles(root);
     assert.deepEqual(files, [path.join(root, 'kept.md')]);
+});
+
+test('isSameDocumentPath compares Windows paths case-insensitively', () => {
+    assert.equal(isSameDocumentPath('D:\\Docs\\report.md', 'd:\\docs\\REPORT.MD', 'win32'), true);
+    assert.equal(isSameDocumentPath('D:\\Docs\\a.md', 'D:\\Docs\\b.md', 'win32'), false);
+});
+
+test('isSameDocumentPath keeps POSIX paths case-sensitive', () => {
+    assert.equal(isSameDocumentPath('/home/user/Doc.md', '/home/user/doc.md', 'linux'), false);
+    assert.equal(isSameDocumentPath('/home/user/./Doc.md', '/home/user/Doc.md', 'linux'), true);
 });

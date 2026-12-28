@@ -71,6 +71,21 @@ export function resolveDocumentTitle(markdownText: string, configuredTitle: stri
     return sanitizeFileName(fileName);
 }
 
+/**
+ * Whether two file-system paths name the same file on `platform`.
+ *
+ * Windows paths are case-insensitive and may differ only in drive-letter
+ * case between the explorer URI and an open document URI, so they are
+ * resolved and lowercased before comparison. POSIX paths stay case-sensitive.
+ */
+export function isSameDocumentPath(left: string, right: string, platform: NodeJS.Platform = process.platform): boolean {
+    if (platform === 'win32') {
+        return path.win32.resolve(left).toLowerCase() === path.win32.resolve(right).toLowerCase();
+    }
+
+    return path.posix.resolve(left) === path.posix.resolve(right);
+}
+
 export function sanitizeFileName(name: string): string {
     const cleaned = name.replace(ILLEGAL_FILENAME_CHARS, '_').trim();
     return cleaned.length > 0 ? cleaned : 'document';
