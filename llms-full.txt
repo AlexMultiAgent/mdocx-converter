@@ -125,7 +125,8 @@ Export Markdown files to DOCX from VS Code with:
 - Choose an export submenu type: academic paper, technical document, business report, official document, or thesis
 - Use **Choose Style & Export** from the command palette to pick a style profile and template language for a single export without changing your settings
 - Right-click a folder in Explorer (or run **Export Folder of Markdown to DOCX**) to batch-export every `.md` file under it, with a progress notification and a per-file failure summary
-- If the Markdown file has unsaved editor changes, the export asks whether to save first instead of silently exporting the old disk content
+- If the Markdown file — or any open file in a batch-exported folder — has unsaved editor changes, the export asks whether to save first instead of silently exporting the old disk content
+- A failed batch export ends with a summary notification whose **Show Output** button jumps to the per-file details
 - Watch the export progress in the status bar and cancel it while it runs — a cancelled export leaves no half-written document behind
 - Render fenced mermaid diagrams such as:
 
