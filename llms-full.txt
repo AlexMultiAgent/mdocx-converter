@@ -157,7 +157,7 @@ winget install --id JohnMacFarlane.Pandoc
 brew install pandoc
 ```
 
-The extension does not bundle Pandoc and does not block installation when Pandoc is missing. It checks for Pandoc when you run `Check Export Environment` or `Export Markdown to DOCX`.
+The extension does not bundle Pandoc and does not block installation when Pandoc is missing. If Pandoc is not found when the extension first starts, it shows a one-time prompt with an **Install Pandoc** button — winget on Windows, Homebrew on macOS, and an integrated terminal command (`apt-get`, `dnf` or `pacman`) on Linux. You can also run the **Install Pandoc (MDocx)** command at any time. It checks for Pandoc when you run `Check Export Environment` or `Export Markdown to DOCX`.
 
 ##### Required only for Mermaid diagrams
 

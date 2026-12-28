@@ -372,6 +372,11 @@
         },
         {
           "category": "MD2Docx Converter",
+          "id": "mdocxConverter.installPandoc",
+          "title": "Install Pandoc (MDocx)"
+        },
+        {
+          "category": "MD2Docx Converter",
           "id": "mdocxConverter.renderMermaidToImage",
           "title": "Render Mermaid Diagram to Image (MDocx)"
         }
