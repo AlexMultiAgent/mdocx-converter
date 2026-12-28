@@ -138,6 +138,16 @@ The `official` and `thesis` presets are typography approximations for body text,
 
 ## Changelog
 
+### Changes in 0.5.4
+
+- **One-click Pandoc setup.** A first-run prompt and the new **Install Pandoc (MDocx)** command install Pandoc with winget on Windows or Homebrew on macOS, and send the `apt-get` / `dnf` / `pacman` command to an integrated terminal on Linux. Missing-Pandoc errors and **Check Export Environment** offer the same action, and the prompt is shown at most once.
+- **Mermaid CLI installation guidance.** The new **Install Mermaid CLI (MDocx)** command runs `npm install -g @mermaid-js/mermaid-cli` (or offers the Node.js download when npm is missing); missing-CLI errors and **Check Export Environment** offer **Install Mermaid CLI**.
+- **Batch folder export.** Right-click a folder in the Explorer (or run **Export Folder of Markdown to DOCX**) to export every `.md` file under it sequentially, with a cancellable progress notification and a per-file failure summary whose **Show Output** button opens the log.
+- **Choose Style & Export.** A command-palette Quick Pick to pick one of the six style profiles and the template language for a single export without changing your settings.
+- **Unsaved changes are no longer exported silently.** Exporting a single file, or a folder containing open Markdown files with unsaved edits, asks whether to save first or export the saved version; dismissing the prompt cancels. Windows path comparison is case-insensitive, so drive-letter or case differences still find the dirty document.
+- **Marketplace presentation.** A clearer description and keywords, `galleryBanner`, `homepage`, a getting-started walkthrough and startup activation for the one-time Pandoc prompt. The Dify plugin's description now names Word and the GB/T 9704 / GB/T 7713 profiles, while its tags stay the core `utilities` and `productivity` categories.
+- **Maintenance.** TypeScript 7.1.2 and `@types/node` 26.6.12; the Windows timeout probe test has a wider outer guard; the unit suite covers 18 files.
+
 ### Changes in 0.5.3
 
 - **The project is now licensed under Apache-2.0.** Releases through 0.5.2 remain under the MIT License; `NOTICE` and `THIRD-PARTY-NOTICES.md` list the attribution and the third-party components.

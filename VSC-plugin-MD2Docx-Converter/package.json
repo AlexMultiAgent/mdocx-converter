@@ -3,7 +3,7 @@
   "displayName": "MD2Docx Converter",
   "description": "Export Markdown to Word (.docx) in VS Code with Pandoc, Mermaid diagrams, 10 bundled reference templates, and academic, technical, business, official and thesis document profiles.",
   "icon": "assets/icon.png",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "publisher": "alexmultiagent",
   "license": "Apache-2.0",
   "homepage": "https://github.com/AlexMultiAgent/mdocx-converter",
