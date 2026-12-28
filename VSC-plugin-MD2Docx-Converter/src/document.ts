@@ -1,5 +1,9 @@
+import { promises as fsp } from 'fs';
+import * as path from 'path';
+
 const ATX_HEADING_REGEX = /^#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?\r?$/m;
 const ILLEGAL_FILENAME_CHARS = /[<>:"/\\|?*\u0000-\u001f]/g;
+const IGNORED_FOLDERS = new Set(['node_modules']);
 
 /**
  * Blank CommonMark fenced code blocks while preserving their line breaks.
@@ -70,4 +74,45 @@ export function resolveDocumentTitle(markdownText: string, configuredTitle: stri
 export function sanitizeFileName(name: string): string {
     const cleaned = name.replace(ILLEGAL_FILENAME_CHARS, '_').trim();
     return cleaned.length > 0 ? cleaned : 'document';
+}
+
+/**
+ * Every `.md` file under `rootDir`, recursively.
+ *
+ * Hidden folders and `node_modules` are skipped, and symlinks are not
+ * followed, so a link loop cannot turn the scan into an infinite walk. The
+ * result is sorted so a batch export runs in the same order every time.
+ */
+export async function collectMarkdownFiles(rootDir: string): Promise<string[]> {
+    const found: string[] = [];
+    const stack = [rootDir];
+
+    while (stack.length > 0) {
+        const current = stack.pop();
+        if (!current) {
+            continue;
+        }
+
+        let entries;
+        try {
+            entries = await fsp.readdir(current, { withFileTypes: true });
+        } catch {
+            continue;
+        }
+
+        for (const entry of entries) {
+            const fullPath = path.join(current, entry.name);
+            if (entry.isDirectory()) {
+                if (entry.name.startsWith('.') || IGNORED_FOLDERS.has(entry.name)) {
+                    continue;
+                }
+                stack.push(fullPath);
+            } else if (entry.isFile() && path.extname(entry.name).toLowerCase() === '.md') {
+                found.push(fullPath);
+            }
+        }
+    }
+
+    found.sort();
+    return found;
 }

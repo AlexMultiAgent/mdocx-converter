@@ -19,6 +19,9 @@ Export Markdown files to DOCX from VS Code with:
 
 - Right-click any `.md` file and export it to `.docx`
 - Choose an export submenu type: academic paper, technical document, business report, official document, or thesis
+- Use **Choose Style & Export** from the command palette to pick a style profile and template language for a single export without changing your settings
+- Right-click a folder in Explorer (or run **Export Folder of Markdown to DOCX**) to batch-export every `.md` file under it, with a progress notification and a per-file failure summary
+- If the Markdown file has unsaved editor changes, the export asks whether to save first instead of silently exporting the old disk content
 - Watch the export progress in the status bar and cancel it while it runs — a cancelled export leaves no half-written document behind
 - Render fenced mermaid diagrams such as:
 
@@ -65,7 +68,7 @@ Install:
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-If Mermaid CLI is not found and the Markdown file contains ` ```mermaid ` code fences, the default `auto` renderer falls back to the Mermaid Ink API. **The diagram source is then sent to that service** — the extension gives the first notice for each destination origin before sending content there. Set `mdocxConverter.mermaidRenderer` to `local` to keep every diagram on your machine, or to `api` to always use the service. A diagram that fails both ways is kept as a code block instead of failing the export.
+If Mermaid CLI is not found and the Markdown file contains ` ```mermaid ` code fences, the default `auto` renderer falls back to the Mermaid Ink API. **The diagram source is then sent to that service** — the extension gives the first notice for each destination origin before sending content there. Set `mdocxConverter.mermaidRenderer` to `local` to keep every diagram on your machine, or to `api` to always use the service. A diagram that fails both ways is kept as a code block instead of failing the export. Run the **Install Mermaid CLI (MDocx)** command to install `mmdc` globally with npm (it offers the Node.js download when npm is missing).
 
 ## Settings
 

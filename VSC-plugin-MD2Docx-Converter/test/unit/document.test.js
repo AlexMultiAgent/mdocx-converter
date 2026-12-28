@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extractDocumentTitle, resolveDocumentTitle, sanitizeFileName } = require('../../out/document.js');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { collectMarkdownFiles, extractDocumentTitle, resolveDocumentTitle, sanitizeFileName } = require('../../out/document.js');
 
 test('extractDocumentTitle returns the first ATX heading', () => {
     assert.equal(extractDocumentTitle('# 标题\n\n正文'), '标题');
@@ -57,4 +60,35 @@ test('extractDocumentTitle ignores headings inside fenced code blocks', () => {
 test('resolveDocumentTitle handles Windows paths', () => {
     assert.equal(resolveDocumentTitle('no heading', '', 'C:\\dir\\report.md'), 'report');
     assert.equal(resolveDocumentTitle('no heading', '', 'C:/dir/report.md'), 'report');
+});
+
+test('collectMarkdownFiles walks nested folders and returns a sorted list', async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mdocx-collect-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    fs.mkdirSync(path.join(root, 'sub', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'b.md'), '# B\n');
+    fs.writeFileSync(path.join(root, 'a.MD'), '# A\n');
+    fs.writeFileSync(path.join(root, 'sub', 'c.md'), '# C\n');
+    fs.writeFileSync(path.join(root, 'sub', 'deep', 'd.md'), '# D\n');
+    fs.writeFileSync(path.join(root, 'notes.txt'), 'not markdown\n');
+    fs.writeFileSync(path.join(root, 'sub', 'image.png'), 'not markdown\n');
+
+    const files = await collectMarkdownFiles(root);
+    const relative = files.map((file) => path.relative(root, file).replace(/\\/g, '/'));
+    assert.deepEqual(relative, ['a.MD', 'b.md', 'sub/c.md', 'sub/deep/d.md']);
+});
+
+test('collectMarkdownFiles skips hidden folders and node_modules', async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mdocx-collect-skip-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    for (const folder of ['.hidden', 'node_modules']) {
+        fs.mkdirSync(path.join(root, folder), { recursive: true });
+        fs.writeFileSync(path.join(root, folder, 'ignored.md'), '# Ignored\n');
+    }
+    fs.writeFileSync(path.join(root, 'kept.md'), '# Kept\n');
+
+    const files = await collectMarkdownFiles(root);
+    assert.deepEqual(files, [path.join(root, 'kept.md')]);
 });

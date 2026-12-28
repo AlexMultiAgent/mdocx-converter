@@ -91,7 +91,9 @@ test('a timed executable probe is killed instead of hanging', async () => {
     });
 
     try {
-        await assert.rejects(withTimeout(running, 2000, 'probe timeout'), (error) => {
+        // The outer guard is generous: the child has a real 200 ms deadline,
+        // but starting Node and reaping the tree can take longer under load.
+        await assert.rejects(withTimeout(running, 5000, 'probe timeout'), (error) => {
             assert.equal(error.code, 'ETIMEDOUT');
             return true;
         });

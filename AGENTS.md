@@ -6,7 +6,7 @@ This monorepo ships two products that share a Markdown→DOCX pipeline. **Read t
 
 | Directory | Stack | Build | Tests |
 |---|---|---|---|
-| `VSC-plugin-MD2Docx-Converter/` | TypeScript VS Code extension (9 modules under `src/`, ~3,450 LOC) | `npm install && npm run compile && npm run package` | `npm test` — Node's built-in `node:test`, 13 files under `test/unit/`; `npm run test:e2e` — real pandoc |
+| `VSC-plugin-MD2Docx-Converter/` | TypeScript VS Code extension (11 modules under `src/`, ~4,500 LOC) | `npm install && npm run compile && npm run package` | `npm test` — Node's built-in `node:test`, 18 files under `test/unit/`; `npm run test:e2e` — real pandoc |
 | `dify-plugin-MD2Docx/` | Python Dify Tool plugin (`src/md2docx.py`, ~1,620 LOC) | `python scripts/package.py --output MD2Docx.difypkg` | `pytest tests/ -v` from inside this dir |
 | `scripts/sync-templates.sh` | bash | — | `bash scripts/sync-templates.sh --check` |
 | `scripts/check-preset-parity.py` | python | — | `python scripts/check-preset-parity.py` — runs in CI's `preset-parity` job |
@@ -52,7 +52,7 @@ These are not in the README/manifest but are critical:
 - **The VS Code plugin has a unit suite** (`VSC-plugin-MD2Docx-Converter/test/unit/`, Node's built-in `node:test`, no framework dependency). `npm test` compiles `src/` to `out/` and runs it; CI runs the same command. CI also installs Pandoc, runs the per-profile real-Pandoc E2E suite (`npm run test:e2e`), and builds/uploads the VSIX.
 - **Pandoc and mmdc are discovered at runtime**, not bundled. The `checkEnvironment` command reports the binary versions, the active Mermaid renderer, the Mermaid Ink API reachability, the bundled template count and the active profile — the fastest way to debug "binary not found" issues.
 - **Mermaid is local-first, API as the fallback.** With `mermaidRenderer=auto` the extension renders through `mmdc`; when the CLI is missing it falls back to the Mermaid Ink API (one notice per destination origin, shown before the first request), and a diagram that fails both ways stays a code block instead of failing the export. `mermaidRenderer=local` disables the fallback, `=api` skips `mmdc` entirely.
-- **8 commands** are registered (see `package.json` `contributes.commands`): one generic export, 5 submenu exports (academic / technical / business / official / thesis), a Mermaid-to-image command and `checkEnvironment`. The 5 submenu commands override `styleProfile` and `referenceLanguage` regardless of user settings.
+- **12 commands** are registered (see `package.json` `contributes.commands`): one generic export, 5 submenu exports (academic / technical / business / official / thesis), a Mermaid-to-image command, `checkEnvironment`, `installPandoc`, `exportFolder`, `exportWithStylePicker` and `installMermaidCli`. The 5 submenu commands override `styleProfile` and `referenceLanguage` regardless of user settings; the style-picker command asks for both with Quick Pick menus for that one export; the folder command exports every `.md` under a folder sequentially.
 - **`paperifyMd.*` settings are legacy aliases** for `mdocxConverter.*`; `readConfigValue()` checks both. Don't remove the legacy fallback without a deprecation cycle.
 
 ## AI assets and the training corpus

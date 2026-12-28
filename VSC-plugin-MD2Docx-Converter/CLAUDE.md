@@ -18,7 +18,7 @@ Press `F5` in VS Code to launch an Extension Development Host for manual testing
 
 ## Testing
 
-Unit tests live in `test/unit/*.test.js` — 13 files — and run on Node's built-in `node:test` runner — no test framework dependency.
+Unit tests live in `test/unit/*.test.js` — 18 files — and run on Node's built-in `node:test` runner — no test framework dependency.
 
 - The test glob is `test/unit/**/*.test.js`, so **every test file must be named `*.test.js`** or it will be silently skipped.
 - `npm test` compiles `src/` to `out/` first, then the tests `require()` the compiled output (e.g. `require('../../out/document.js')`). `test/` is not part of the TypeScript build.
@@ -85,7 +85,7 @@ Markdown file
         Edits word/document.xml — page margins (w:pgMar)
 ```
 
-### Command registration (9 commands)
+### Command registration (12 commands)
 
 | Command ID | Trigger |
 |---|---|
@@ -97,7 +97,12 @@ Markdown file
 | `mdocxConverter.exportThesis` | Right-click submenu — forces `styleProfile=thesis, referenceLanguage=auto` (GB/T 7713) |
 | `mdocxConverter.renderMermaidToImage` | Command palette and editor context menu — renders the selected Mermaid block (or the one under the cursor) to a PNG next to the document and inserts the reference |
 | `mdocxConverter.checkEnvironment` | Checks pandoc and mmdc availability, the Mermaid renderer mode, the Mermaid Ink API reachability, the number of bundled templates and the active style profile |
-| `mdocxConverter.installPandoc` | Installs Pandoc with winget (Windows) or Homebrew (macOS) in a progress notification, or sends `sudo apt-get`/`dnf`/`pacman` to an integrated terminal on Linux; `src/pandocInstall.ts` holds the platform table |
+| `mdocxConverter.installPandoc` | Installs Pandoc with winget (Windows) or Homebrew (macOS) in a progress notification, or sends `sudo apt-get`/`dnf`/`pacman` to an integrated terminal on Linux; `src/pandocInstall.ts` holds the platform table. `installPandoc(outputChannel, runtime)` accepts an `InstallCommandRuntime` so tests cover the winget/brew/terminal/guide paths with fakes (`installCommands.test.js`) |
+| `mdocxConverter.exportFolder` | Explorer folder context menu (`explorerResourceIsFolder`) or a folder picker from the command palette — recursively exports every `.md` file (hidden folders and `node_modules` skipped, sorted; `collectMarkdownFiles` in `src/document.ts`), sequential inside one progress notification, continues past per-file failures and reports a summary |
+| `mdocxConverter.exportWithStylePicker` | Command palette — Quick Pick for the style profile, then the template language, and exports the active Markdown file with those overrides for that export only (settings unchanged) |
+| `mdocxConverter.installMermaidCli` | Runs `npm install -g @mermaid-js/mermaid-cli` in a progress notification (or offers the Node.js download when npm is missing); `src/mermaidInstall.ts` holds the platform table. `checkEnvironment` and missing-CLI errors offer **Install Mermaid CLI** |
+
+An export of a file with unsaved editor changes asks first (**Save and Export** / **Export Saved Version**); dismissing the prompt cancels the export instead of silently exporting the stale disk content. Batch folder exports read the saved files on disk without prompting.
 
 The first activation (`onStartupFinished`) probes Pandoc once and, when it is missing, shows a one-time notification with **Install Pandoc** and **Check Export Environment** actions; `package.json` also contributes a `mdocxConverter.gettingStarted` walkthrough. In the test host (`ExtensionMode.Test`) the onboarding prompt is skipped.
 

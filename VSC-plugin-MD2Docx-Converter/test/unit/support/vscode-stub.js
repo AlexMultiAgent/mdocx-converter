@@ -97,6 +97,13 @@ function createVscodeStub(options = {}) {
     const state = {
         outputLines: [],
         messages: [],
+        messageResponses: [],
+        quickPickCalls: [],
+        quickPickResponses: [],
+        openDialogCalls: [],
+        openDialogResponses: [],
+        openedExternal: [],
+        terminals: [],
         progress: {
             options: undefined,
             reports: [],
@@ -123,9 +130,10 @@ function createVscodeStub(options = {}) {
         dispose() { }
     };
 
-    const record = (level) => (message) => {
-        state.messages.push({ level, message: String(message), at: Date.now() });
-        return Promise.resolve(undefined);
+    const record = (level) => (message, ...items) => {
+        state.messages.push({ level, message: String(message), items, at: Date.now() });
+        const response = state.messageResponses.shift();
+        return Promise.resolve(typeof response === 'function' ? response(message, items) : response);
     };
 
     const window = {
@@ -134,6 +142,29 @@ function createVscodeStub(options = {}) {
         showInformationMessage: record('info'),
         showWarningMessage: record('warning'),
         showErrorMessage: record('error'),
+        showQuickPick: async (items, quickPickOptions) => {
+            state.quickPickCalls.push({ items, options: quickPickOptions });
+            const response = state.quickPickResponses.shift();
+            return typeof response === 'function' ? response(items, quickPickOptions) : response;
+        },
+        showOpenDialog: async (dialogOptions) => {
+            state.openDialogCalls.push(dialogOptions);
+            const response = state.openDialogResponses.shift();
+            return typeof response === 'function' ? response() : response;
+        },
+        createTerminal: (name) => {
+            const terminal = { name, text: [], shown: false };
+            state.terminals.push(terminal);
+            return {
+                show() {
+                    terminal.shown = true;
+                },
+                sendText(text) {
+                    terminal.text.push(String(text));
+                },
+                dispose() { }
+            };
+        },
         withProgress: async (progressOptions, task) => {
             const tokenSource = new CancellationTokenSource();
             state.progress.options = progressOptions;
@@ -156,6 +187,7 @@ function createVscodeStub(options = {}) {
     const workspace = {
         isTrusted: options.trusted ?? true,
         workspaceFolders: options.workspaceFolders,
+        textDocuments: [],
         getConfiguration: (section) => createConfig(section === 'mdocxConverter' ? state.config : {}),
         getWorkspaceFolder: () => undefined
     };
@@ -222,7 +254,12 @@ function createVscodeStub(options = {}) {
         Selection,
         ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
         ExtensionMode: { Production: 1, Development: 2, Test: 3 },
-        env: { openExternal: async () => true },
+        env: {
+            openExternal: async (uri) => {
+                state.openedExternal.push(uri?.toString?.() ?? String(uri));
+                return true;
+            }
+        },
         Disposable: class {
             constructor(callOnDispose) {
                 this.callOnDispose = callOnDispose;

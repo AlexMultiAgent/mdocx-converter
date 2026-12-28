@@ -9,7 +9,7 @@ def test_vsc_package_has_the_settings_and_commands():
     package = sources.read_vsc_package(REPO_ROOT)
     assert package['name'] == 'mdocx-converter'
     assert len(package['contributes']['configuration']['properties']) == 25
-    assert len(package['contributes']['commands']) == 9
+    assert len(package['contributes']['commands']) == 12
 
 
 def test_dify_tools_are_read_in_a_stable_order():

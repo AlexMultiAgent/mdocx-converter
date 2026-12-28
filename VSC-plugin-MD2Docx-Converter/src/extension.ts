@@ -21,9 +21,10 @@ import { buildDocxStyleOverrides, upsertStyleOverride, upsertXmlAttribute, norma
 import type { DocxStyleOverride } from './docxStyles';
 import { findDocxPart } from './docxParts';
 import { getBundledReferenceDocxCandidates } from './templates';
-import { resolveDocumentTitle } from './document';
+import { collectMarkdownFiles, resolveDocumentTitle } from './document';
 import { execExecutable, shouldRunThroughShell, ProcessCancelledError, DEFAULT_MAX_BUFFER } from './process';
 import { buildTerminalInstallCommand, getPandocInstallers, PANDOC_INSTALL_GUIDE_URL } from './pandocInstall';
+import { getMermaidCliInstaller, MERMAID_CLI_DOCS_URL, MERMAID_CLI_INSTALL_COMMAND, NODE_DOWNLOAD_URL } from './mermaidInstall';
 import { mapWithConcurrency, MERMAID_TOTAL_BUDGET_MS, MermaidRenderBudget, createMermaidFileName, findMermaidBlockAtPosition, isPngImage, normalizeMermaidOutputFormat, parseMermaidBlocks, renderMermaidViaInk, renderMermaidWithRetry, validateMermaidApiUrl } from './mermaid';
 
 const OUTPUT_CHANNEL_NAME = 'mdocx-converter';
@@ -36,6 +37,9 @@ const EXPORT_THESIS_COMMAND_ID = 'mdocxConverter.exportThesis';
 const RENDER_MERMAID_COMMAND_ID = 'mdocxConverter.renderMermaidToImage';
 const CHECK_ENVIRONMENT_COMMAND_ID = 'mdocxConverter.checkEnvironment';
 const INSTALL_PANDOC_COMMAND_ID = 'mdocxConverter.installPandoc';
+const EXPORT_FOLDER_COMMAND_ID = 'mdocxConverter.exportFolder';
+const EXPORT_WITH_STYLE_PICKER_COMMAND_ID = 'mdocxConverter.exportWithStylePicker';
+const INSTALL_MERMAID_CLI_COMMAND_ID = 'mdocxConverter.installMermaidCli';
 const PANDOC_ONBOARDING_SHOWN_KEY = 'mdocxConverter.pandocOnboardingShown';
 const CONFIGURATION_SECTION = 'mdocxConverter';
 const LEGACY_CONFIGURATION_SECTION = 'paperifyMd';
@@ -117,6 +121,17 @@ class PandocMissingError extends UserFacingError {
 }
 
 /**
+ * The local Mermaid CLI is required by the current renderer but is missing,
+ * so the caller can offer the one-click install action.
+ */
+class MermaidCliMissingError extends UserFacingError {
+    constructor(message: string) {
+        super(message);
+        this.name = 'MermaidCliMissingError';
+    }
+}
+
+/**
  * Stop the export when the user cancelled it.
  *
  * `vscode.CancellationToken` has no `throwIfCancellationRequested` — the
@@ -194,6 +209,15 @@ export function activate(context: vscode.ExtensionContext): void {
     const installPandocDisposable = vscode.commands.registerCommand(INSTALL_PANDOC_COMMAND_ID, async () => {
         await installPandoc(outputChannel);
     });
+    const exportFolderDisposable = vscode.commands.registerCommand(EXPORT_FOLDER_COMMAND_ID, async (uri?: vscode.Uri) => {
+        await exportFolder(uri, outputChannel, context.extensionPath);
+    });
+    const exportWithStylePickerDisposable = vscode.commands.registerCommand(EXPORT_WITH_STYLE_PICKER_COMMAND_ID, async (uri?: vscode.Uri) => {
+        await exportWithStylePicker(uri, outputChannel, context.extensionPath);
+    });
+    const installMermaidCliDisposable = vscode.commands.registerCommand(INSTALL_MERMAID_CLI_COMMAND_ID, async () => {
+        await installMermaidCli(outputChannel);
+    });
 
     context.subscriptions.push(
         exportDisposable,
@@ -204,7 +228,10 @@ export function activate(context: vscode.ExtensionContext): void {
         exportThesisDisposable,
         renderMermaidDisposable,
         checkEnvironmentDisposable,
-        installPandocDisposable
+        installPandocDisposable,
+        exportFolderDisposable,
+        exportWithStylePickerDisposable,
+        installMermaidCliDisposable
     );
 
     // The onboarding prompt is for real users only: it must not appear in the
@@ -238,9 +265,10 @@ async function runExport(
     outputChannel.show(true);
     outputChannel.appendLine(`Starting export for ${markdownUri.fsPath}`);
 
-    let prepared: PreparedMarkdown | undefined;
-    let stagingPath: string | undefined;
-    let tempDir: string | undefined;
+    if (!(await confirmExportWithUnsavedChanges(markdownUri, outputChannel))) {
+        outputChannel.appendLine('Export cancelled: the file has unsaved changes.');
+        return;
+    }
 
     try {
         await vscode.window.withProgress(
@@ -250,94 +278,19 @@ async function runExport(
                 cancellable: true
             },
             async (progress, token) => {
-                const settings = readSettings(markdownUri, exportOverrides);
-                const outputPath = await resolveOutputPath(markdownUri, settings.outputDirectory);
-                // Pandoc writes to a staging file next to the target and the
-                // finished document is moved into place at the very end. A
-                // cancelled or failed export therefore never leaves a partial
-                // document at the path the user chose.
-                stagingPath = buildStagingPath(outputPath);
-                const markdownText = await fsp.readFile(markdownUri.fsPath, 'utf8');
-                const resolvedLanguage = resolveReferenceLanguage(markdownText, settings.referenceLanguage);
-                const referenceDocx = await resolveReferenceDocx(markdownUri, settings.referenceDocx, resolvedLanguage, settings.styleProfile, extensionPath);
-
-                logMissingLocalImages(markdownUri.fsPath, markdownText, outputChannel);
-
-                reportStage(progress, outputChannel, 'Preparing Markdown');
-
-                prepared = await prepareMarkdown(
-                    markdownUri.fsPath,
-                    markdownText,
-                    settings,
+                const outputPath = await exportMarkdownToDocx(
+                    markdownUri,
                     outputChannel,
-                    (completed, total) => {
-                        reportStage(progress, outputChannel, `Rendering Mermaid diagrams (${completed}/${total})`);
-                    },
-                    token,
-                    (created) => {
-                        tempDir = created;
-                    }
-                );
-
-                throwIfCancellationRequested(token);
-
-                const pandoc = await requirePandoc(settings.pandocPath, token);
-                outputChannel.appendLine(`Using Pandoc: ${pandoc.command}`);
-                outputChannel.appendLine(`Pandoc version: ${pandoc.versionLine}`);
-
-                if (referenceDocx) {
-                    outputChannel.appendLine(`Using reference DOCX: ${referenceDocx}`);
-                    outputChannel.appendLine(`Reference language mode: ${settings.referenceLanguage} -> ${resolvedLanguage}`);
-                } else {
-                    outputChannel.appendLine('No reference DOCX found. Exporting with Pandoc defaults.');
-                }
-
-                // The title goes into the DOCX core properties, not into the
-                // body — a title paragraph would fight with the template's own
-                // title style.
-                const documentTitle = resolveDocumentTitle(markdownText, settings.documentTitle, markdownUri.fsPath);
-                outputChannel.appendLine(`Document title: ${documentTitle}`);
-
-                reportStage(progress, outputChannel, 'Running Pandoc');
-
-                await runPandoc({
-                    pandoc,
-                    sourceMarkdownPath: prepared.markdownPath,
-                    originalMarkdownPath: markdownUri.fsPath,
-                    outputPath: stagingPath,
-                    referenceDocx,
-                    settings,
-                    documentTitle,
-                    tempDir: prepared.tempDir,
-                    outputChannel,
+                    extensionPath,
+                    exportOverrides,
+                    progress,
                     token
-                });
-
-                reportStage(progress, outputChannel, 'Applying styles');
-
-                const docxStyleOverrides = buildDocxStyleOverrides({
-                    styleProfile: settings.styleProfile,
-                    bodyFont: settings.bodyFont,
-                    bodySizePt: settings.bodySizePt,
-                    heading1Font: settings.heading1Font,
-                    heading1SizePt: settings.heading1SizePt,
-                    heading2Font: settings.heading2Font,
-                    heading2SizePt: settings.heading2SizePt,
-                    heading3Font: settings.heading3Font,
-                    heading3SizePt: settings.heading3SizePt,
-                    lineSpacing: settings.lineSpacing
-                });
-                await applyDocxStyleOverrides(stagingPath, settings, docxStyleOverrides);
-                outputChannel.appendLine(docxStyleOverrides.length > 0 || hasMarginOverrides(settings)
-                    ? 'Applied DOCX style overrides.'
-                    : 'Normalized DOCX style order.');
-
-                await publishOutput(stagingPath, outputPath);
-                stagingPath = undefined;
+                );
 
                 outputChannel.appendLine(`Export completed: ${outputPath}`);
                 void vscode.window.showInformationMessage(`DOCX exported successfully: ${path.basename(outputPath)}`);
 
+                const settings = readSettings(markdownUri, exportOverrides);
                 if (settings.openAfterExport) {
                     await openExportedDocx(outputPath, outputChannel);
                 }
@@ -356,11 +309,166 @@ async function runExport(
 
         outputChannel.appendLine(`Export failed: ${message}`);
         if (error instanceof PandocMissingError) {
-            void showMessageWithInstallAction(vscode.window.showErrorMessage, message);
+            void showMessageWithAction(vscode.window.showErrorMessage, message, INSTALL_PANDOC_ACTION, INSTALL_PANDOC_COMMAND_ID);
+            return;
+        }
+        if (error instanceof MermaidCliMissingError) {
+            void showMessageWithAction(vscode.window.showErrorMessage, message, INSTALL_MERMAID_CLI_ACTION, INSTALL_MERMAID_CLI_COMMAND_ID);
             return;
         }
 
         void vscode.window.showErrorMessage(message);
+    }
+}
+
+/**
+ * Ask how to handle a Markdown file that has unsaved editor changes.
+ *
+ * The export reads the file from disk, so an unsaved buffer would otherwise
+ * silently export the old content. Saving first is the default; exporting the
+ * saved version is still available when the user wants exactly what is on disk.
+ */
+async function confirmExportWithUnsavedChanges(
+    markdownUri: vscode.Uri,
+    outputChannel: vscode.OutputChannel
+): Promise<boolean> {
+    const dirtyDocument = vscode.workspace.textDocuments.find(
+        (document) => document.uri.fsPath === markdownUri.fsPath && document.isDirty
+    );
+    if (!dirtyDocument) {
+        return true;
+    }
+
+    const saveLabel = 'Save and Export';
+    const exportSavedLabel = 'Export Saved Version';
+    const choice = await vscode.window.showWarningMessage(
+        `${path.basename(markdownUri.fsPath)} has unsaved changes. Save them before exporting?`,
+        saveLabel,
+        exportSavedLabel
+    );
+
+    if (choice === saveLabel) {
+        const saved = await dirtyDocument.save();
+        if (!saved) {
+            outputChannel.appendLine('The file could not be saved.');
+            return false;
+        }
+        return true;
+    }
+
+    if (choice === exportSavedLabel) {
+        outputChannel.appendLine('Exporting the saved version of the file; unsaved changes are not included.');
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Run the conversion for one Markdown file and return the written DOCX path.
+ *
+ * Cleanup stays inside this function so the caller can run a single file or
+ * iterate a folder without leaking a staging file or temp directory.
+ */
+async function exportMarkdownToDocx(
+    markdownUri: vscode.Uri,
+    outputChannel: vscode.OutputChannel,
+    extensionPath: string,
+    exportOverrides: ExportOverrides | undefined,
+    progress: vscode.Progress<{ message?: string; increment?: number }>,
+    token: CancellationToken | undefined
+): Promise<string> {
+    let prepared: PreparedMarkdown | undefined;
+    let stagingPath: string | undefined;
+    let tempDir: string | undefined;
+
+    try {
+        const settings = readSettings(markdownUri, exportOverrides);
+        const outputPath = await resolveOutputPath(markdownUri, settings.outputDirectory);
+        // Pandoc writes to a staging file next to the target and the
+        // finished document is moved into place at the very end. A
+        // cancelled or failed export therefore never leaves a partial
+        // document at the path the user chose.
+        stagingPath = buildStagingPath(outputPath);
+        const markdownText = await fsp.readFile(markdownUri.fsPath, 'utf8');
+        const resolvedLanguage = resolveReferenceLanguage(markdownText, settings.referenceLanguage);
+        const referenceDocx = await resolveReferenceDocx(markdownUri, settings.referenceDocx, resolvedLanguage, settings.styleProfile, extensionPath);
+
+        logMissingLocalImages(markdownUri.fsPath, markdownText, outputChannel);
+
+        reportStage(progress, outputChannel, 'Preparing Markdown');
+
+        prepared = await prepareMarkdown(
+            markdownUri.fsPath,
+            markdownText,
+            settings,
+            outputChannel,
+            (completed, total) => {
+                reportStage(progress, outputChannel, `Rendering Mermaid diagrams (${completed}/${total})`);
+            },
+            token,
+            (created) => {
+                tempDir = created;
+            }
+        );
+
+        throwIfCancellationRequested(token);
+
+        const pandoc = await requirePandoc(settings.pandocPath, token);
+        outputChannel.appendLine(`Using Pandoc: ${pandoc.command}`);
+        outputChannel.appendLine(`Pandoc version: ${pandoc.versionLine}`);
+
+        if (referenceDocx) {
+            outputChannel.appendLine(`Using reference DOCX: ${referenceDocx}`);
+            outputChannel.appendLine(`Reference language mode: ${settings.referenceLanguage} -> ${resolvedLanguage}`);
+        } else {
+            outputChannel.appendLine('No reference DOCX found. Exporting with Pandoc defaults.');
+        }
+
+        // The title goes into the DOCX core properties, not into the
+        // body — a title paragraph would fight with the template's own
+        // title style.
+        const documentTitle = resolveDocumentTitle(markdownText, settings.documentTitle, markdownUri.fsPath);
+        outputChannel.appendLine(`Document title: ${documentTitle}`);
+
+        reportStage(progress, outputChannel, 'Running Pandoc');
+
+        await runPandoc({
+            pandoc,
+            sourceMarkdownPath: prepared.markdownPath,
+            originalMarkdownPath: markdownUri.fsPath,
+            outputPath: stagingPath,
+            referenceDocx,
+            settings,
+            documentTitle,
+            tempDir: prepared.tempDir,
+            outputChannel,
+            token
+        });
+
+        reportStage(progress, outputChannel, 'Applying styles');
+
+        const docxStyleOverrides = buildDocxStyleOverrides({
+            styleProfile: settings.styleProfile,
+            bodyFont: settings.bodyFont,
+            bodySizePt: settings.bodySizePt,
+            heading1Font: settings.heading1Font,
+            heading1SizePt: settings.heading1SizePt,
+            heading2Font: settings.heading2Font,
+            heading2SizePt: settings.heading2SizePt,
+            heading3Font: settings.heading3Font,
+            heading3SizePt: settings.heading3SizePt,
+            lineSpacing: settings.lineSpacing
+        });
+        await applyDocxStyleOverrides(stagingPath, settings, docxStyleOverrides);
+        outputChannel.appendLine(docxStyleOverrides.length > 0 || hasMarginOverrides(settings)
+            ? 'Applied DOCX style overrides.'
+            : 'Normalized DOCX style order.');
+
+        await publishOutput(stagingPath, outputPath);
+        stagingPath = undefined;
+
+        return outputPath;
     } finally {
         if (stagingPath) {
             await removeQuietly(stagingPath);
@@ -374,6 +482,232 @@ async function runExport(
                 outputChannel.appendLine(`Kept intermediate files in: ${tempDir}`);
             }
         }
+    }
+}
+
+interface StylePickerItem extends vscode.QuickPickItem {
+    profile: StyleProfile;
+}
+
+interface LanguagePickerItem extends vscode.QuickPickItem {
+    referenceLanguage: ReferenceLanguageSetting;
+}
+
+const STYLE_PICKER_ITEMS: StylePickerItem[] = [
+    {
+        label: 'Academic Paper',
+        description: 'academic',
+        detail: '12 pt, 1.5 line spacing — Times New Roman / SimSun',
+        profile: 'academic'
+    },
+    {
+        label: 'Thesis (GB/T 7713)',
+        description: 'thesis',
+        detail: '12 pt body, 22 / 16 / 14 pt headings — Times New Roman / SimSun',
+        profile: 'thesis'
+    },
+    {
+        label: 'Technical Document',
+        description: 'technical',
+        detail: '11 pt, 1.35 line spacing, Consolas code — Arial / Microsoft YaHei',
+        profile: 'technical'
+    },
+    {
+        label: 'Business Report',
+        description: 'business',
+        detail: '11 pt, 1.5 line spacing — Arial / Microsoft YaHei',
+        profile: 'business'
+    },
+    {
+        label: 'Official Document (GB/T 9704)',
+        description: 'official',
+        detail: '16 pt FangSong body, fixed 29 pt line height',
+        profile: 'official'
+    },
+    {
+        label: 'Template Only',
+        description: 'template',
+        detail: 'Use the selected reference DOCX without style overrides',
+        profile: 'template'
+    }
+];
+
+const LANGUAGE_PICKER_ITEMS: LanguagePickerItem[] = [
+    {
+        label: 'Auto-detect',
+        description: 'auto',
+        detail: 'Chinese template when the Markdown is mostly Chinese, otherwise English',
+        referenceLanguage: 'auto'
+    },
+    {
+        label: 'English',
+        description: 'english',
+        detail: 'Use the bundled English reference DOCX',
+        referenceLanguage: 'english'
+    },
+    {
+        label: 'Chinese',
+        description: 'chinese',
+        detail: 'Use the bundled Chinese reference DOCX',
+        referenceLanguage: 'chinese'
+    }
+];
+
+/**
+ * Pick a style profile and template language, then export the current file.
+ *
+ * The choice applies to this export only; the persisted settings stay as they
+ * are. The five fixed document-type submenu commands remain the one-click path
+ * for the common cases.
+ */
+async function exportWithStylePicker(
+    uri: vscode.Uri | undefined,
+    outputChannel: vscode.OutputChannel,
+    extensionPath: string
+): Promise<void> {
+    if (!requireTrustedWorkspace()) {
+        return;
+    }
+
+    const markdownUri = getMarkdownUri(uri);
+    if (!markdownUri) {
+        void vscode.window.showErrorMessage('Open a Markdown file or right-click a .md file to export it.');
+        return;
+    }
+
+    const profileChoice = await vscode.window.showQuickPick(STYLE_PICKER_ITEMS, {
+        placeHolder: 'Select the document style for this export'
+    });
+    if (!profileChoice) {
+        return;
+    }
+
+    const languageChoice = await vscode.window.showQuickPick(LANGUAGE_PICKER_ITEMS, {
+        placeHolder: 'Select the template language for this export'
+    });
+    if (!languageChoice) {
+        return;
+    }
+
+    await runExport(markdownUri, outputChannel, extensionPath, {
+        styleProfile: profileChoice.profile,
+        referenceLanguage: languageChoice.referenceLanguage
+    });
+}
+
+/**
+ * Export every `.md` file under a folder, one after another.
+ *
+ * A file that fails does not stop the batch; the failures are logged and
+ * reported in the final notification. The folder comes from the explorer
+ * context menu or, when the command runs from the palette, from a folder
+ * picker.
+ */
+async function exportFolder(
+    uri: vscode.Uri | undefined,
+    outputChannel: vscode.OutputChannel,
+    extensionPath: string
+): Promise<void> {
+    if (!requireTrustedWorkspace()) {
+        return;
+    }
+
+    let folderPath = uri?.fsPath;
+    if (!folderPath) {
+        const selected = await vscode.window.showOpenDialog({
+            canSelectFiles: false,
+            canSelectFolders: true,
+            canSelectMany: false,
+            openLabel: 'Export Markdown Folder'
+        });
+        folderPath = selected?.[0]?.fsPath;
+    }
+    if (!folderPath) {
+        return;
+    }
+
+    let isDirectory = false;
+    try {
+        isDirectory = (await fsp.stat(folderPath)).isDirectory();
+    } catch {
+        isDirectory = false;
+    }
+    if (!isDirectory) {
+        void vscode.window.showErrorMessage(`Not a folder: ${folderPath}`);
+        return;
+    }
+
+    const markdownFiles = await collectMarkdownFiles(folderPath);
+    if (markdownFiles.length === 0) {
+        void vscode.window.showInformationMessage(`No Markdown (.md) files found in ${folderPath}.`);
+        return;
+    }
+
+    outputChannel.clear();
+    outputChannel.show(true);
+    outputChannel.appendLine(`Starting batch export of ${markdownFiles.length} Markdown file(s) from ${folderPath}`);
+
+    let succeeded = 0;
+    const failures: string[] = [];
+    let cancelled = false;
+
+    try {
+        await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: `Exporting ${markdownFiles.length} Markdown file(s) to DOCX`,
+                cancellable: true
+            },
+            async (progress, token) => {
+                for (let index = 0; index < markdownFiles.length; index += 1) {
+                    throwIfCancellationRequested(token);
+                    const filePath = markdownFiles[index];
+                    progress.report({ message: `${index + 1}/${markdownFiles.length}: ${path.basename(filePath)}` });
+                    outputChannel.appendLine(`[${index + 1}/${markdownFiles.length}] ${filePath}`);
+
+                    try {
+                        const outputPath = await exportMarkdownToDocx(
+                            vscode.Uri.file(filePath),
+                            outputChannel,
+                            extensionPath,
+                            undefined,
+                            progress,
+                            token
+                        );
+                        succeeded += 1;
+                        outputChannel.appendLine(`Export completed: ${outputPath}`);
+                    } catch (error) {
+                        if (error instanceof ExportCancelledError || error instanceof ProcessCancelledError) {
+                            throw error;
+                        }
+                        const message = getErrorMessage(error);
+                        failures.push(`${filePath}: ${message}`);
+                        outputChannel.appendLine(`Export failed for ${filePath}: ${message}`);
+                    }
+                }
+            }
+        );
+    } catch (error) {
+        if (error instanceof ExportCancelledError || error instanceof ProcessCancelledError) {
+            cancelled = true;
+        } else {
+            const message = getErrorMessage(error);
+            failures.push(message);
+            outputChannel.appendLine(`Batch export failed: ${message}`);
+        }
+    }
+
+    if (cancelled) {
+        void vscode.window.showInformationMessage(`Batch export cancelled. Exported ${succeeded} of ${markdownFiles.length} file(s).`);
+        return;
+    }
+
+    if (failures.length === 0) {
+        void vscode.window.showInformationMessage(`Exported ${succeeded} DOCX file(s).`);
+    } else {
+        void vscode.window.showWarningMessage(
+            `Exported ${succeeded} of ${markdownFiles.length} file(s); ${failures.length} failed. See the output panel for details.`
+        );
     }
 }
 
@@ -488,9 +822,11 @@ async function checkEnvironment(uri: vscode.Uri | undefined, outputChannel: vsco
     outputChannel.appendLine(`Active style profile: ${settings.styleProfile}`);
 
     if (!pandoc) {
-        void showMessageWithInstallAction(
+        void showMessageWithAction(
             vscode.window.showWarningMessage,
-            'Pandoc is missing. Install Pandoc before exporting DOCX files.'
+            'Pandoc is missing. Install Pandoc before exporting DOCX files.',
+            INSTALL_PANDOC_ACTION,
+            INSTALL_PANDOC_COMMAND_ID
         );
     }
 
@@ -523,7 +859,24 @@ async function checkEnvironment(uri: vscode.Uri | undefined, outputChannel: vsco
         problems.push(`Neither the Mermaid CLI nor the Mermaid Ink API (${settings.mermaidApiUrl}) is available, so Mermaid diagrams will not export.`);
     }
 
-    void vscode.window.showWarningMessage(problems.join(' '));
+    const problemsMessage = problems.join(' ');
+    if (!pandoc) {
+        void showMessageWithAction(
+            vscode.window.showWarningMessage,
+            problemsMessage,
+            INSTALL_PANDOC_ACTION,
+            INSTALL_PANDOC_COMMAND_ID
+        );
+    } else if (!mermaid && settings.mermaidRenderer !== 'api') {
+        void showMessageWithAction(
+            vscode.window.showWarningMessage,
+            problemsMessage,
+            INSTALL_MERMAID_CLI_ACTION,
+            INSTALL_MERMAID_CLI_COMMAND_ID
+        );
+    } else {
+        void vscode.window.showWarningMessage(problemsMessage);
+    }
 }
 
 /**
@@ -786,7 +1139,7 @@ async function renderMermaidToImage(outputChannel: vscode.OutputChannel): Promis
         if (settings.mermaidRenderer !== 'api') {
             localMermaid = await resolveMermaidCli(settings.mermaidCliPath, document.uri.fsPath);
             if (!localMermaid && settings.mermaidRenderer === 'local') {
-                throw new UserFacingError(
+                throw new MermaidCliMissingError(
                     'Mermaid CLI was not found. Install with "npm install -g @mermaid-js/mermaid-cli" or set mdocxConverter.mermaidCliPath.'
                 );
             }
@@ -823,6 +1176,15 @@ async function renderMermaidToImage(outputChannel: vscode.OutputChannel): Promis
     } catch (error) {
         const message = error instanceof Error ? error.message : `Mermaid render failed: ${String(error)}`;
         outputChannel.appendLine(`Mermaid render failed: ${message}`);
+        if (error instanceof MermaidCliMissingError) {
+            void showMessageWithAction(
+                vscode.window.showErrorMessage,
+                message,
+                INSTALL_MERMAID_CLI_ACTION,
+                INSTALL_MERMAID_CLI_COMMAND_ID
+            );
+            return;
+        }
         void vscode.window.showErrorMessage(message);
     }
 }
@@ -917,7 +1279,7 @@ async function prepareMarkdown(
     }
 
     if (!localMermaid && settings.mermaidRenderer === 'local') {
-        throw new UserFacingError(
+        throw new MermaidCliMissingError(
             'Mermaid CLI was not found, but this Markdown file contains mermaid code fences. Install with "npm install -g @mermaid-js/mermaid-cli" or set mdocxConverter.mermaidCliPath.'
         );
     }
@@ -1102,20 +1464,23 @@ async function requirePandoc(
 }
 
 const INSTALL_PANDOC_ACTION = 'Install Pandoc';
+const INSTALL_MERMAID_CLI_ACTION = 'Install Mermaid CLI';
 
 /**
- * Show a Pandoc-missing message with a one-click **Install Pandoc** action.
+ * Show a missing-dependency message with a one-click install action.
  *
  * The message is awaited because the notification's button answer arrives as
  * the promise result; the callers do not wait for the install itself.
  */
-async function showMessageWithInstallAction(
+async function showMessageWithAction(
     show: (message: string, ...items: string[]) => Thenable<string | undefined>,
-    message: string
+    message: string,
+    actionLabel: string,
+    commandId: string
 ): Promise<void> {
-    const choice = await show(message, INSTALL_PANDOC_ACTION);
-    if (choice === INSTALL_PANDOC_ACTION) {
-        await vscode.commands.executeCommand(INSTALL_PANDOC_COMMAND_ID);
+    const choice = await show(message, actionLabel);
+    if (choice === actionLabel) {
+        await vscode.commands.executeCommand(commandId);
     }
 }
 
@@ -1168,13 +1533,46 @@ async function promptPandocOnboarding(
 }
 
 /**
+ * The pieces of the install commands a test can replace.
+ *
+ * The real runtime calls winget/brew/npm and opens a terminal; the tests pass
+ * fakes so the command logic is covered without installing anything.
+ */
+export interface InstallCommandRuntime {
+    platform: NodeJS.Platform;
+    resolvePandoc: (configuredPath: string) => Promise<ResolvedExecutable | undefined>;
+    resolveMermaidCli: (configuredPath: string, markdownPath: string) => Promise<ResolvedExecutable | undefined>;
+    resolveExecutable: (candidates: string[], versionArgs: string[]) => Promise<ResolvedExecutable | undefined>;
+    runCommand: (
+        command: string,
+        args: string[],
+        options: { shell?: boolean; token?: CancellationToken }
+    ) => Promise<{ stdout: string; stderr: string }>;
+    createTerminal: (name: string) => { show(): void; sendText(text: string, addNewline?: boolean): void };
+    isCancelled: (error: unknown) => boolean;
+}
+
+const defaultInstallRuntime: InstallCommandRuntime = {
+    platform: process.platform,
+    resolvePandoc: (configuredPath) => resolvePandoc(configuredPath),
+    resolveMermaidCli: (configuredPath, markdownPath) => resolveMermaidCli(configuredPath, markdownPath),
+    resolveExecutable: (candidates, versionArgs) => resolveExecutable(candidates, versionArgs),
+    runCommand: (command, args, options) => runExecutable(command, args, options),
+    createTerminal: (name) => vscode.window.createTerminal(name),
+    isCancelled: (error) => error instanceof ProcessCancelledError
+};
+
+/**
  * Install Pandoc with the platform package manager.
  *
  * Windows (winget) and macOS (Homebrew) run unattended inside the progress
  * notification. The Linux package managers need `sudo`, so their command is
  * sent to an integrated terminal where the password prompt can be answered.
  */
-async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void> {
+export async function installPandoc(
+    outputChannel: vscode.OutputChannel,
+    runtime: InstallCommandRuntime = defaultInstallRuntime
+): Promise<void> {
     if (!requireTrustedWorkspace()) {
         return;
     }
@@ -1182,17 +1580,17 @@ async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void>
     const scopeUri = vscode.Uri.file(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd());
     const settings = readSettings(scopeUri);
 
-    const existing = await resolvePandoc(settings.pandocPath);
+    const existing = await runtime.resolvePandoc(settings.pandocPath);
     if (existing) {
         void vscode.window.showInformationMessage(`Pandoc is already installed: ${existing.versionLine}`);
         return;
     }
 
-    const installers = getPandocInstallers(process.platform);
+    const installers = getPandocInstallers(runtime.platform);
     let installer: typeof installers[number] | undefined;
     let installerCommand: ResolvedExecutable | undefined;
     for (const candidate of installers) {
-        const resolved = await resolveExecutable(candidate.commandCandidates, ['--version']);
+        const resolved = await runtime.resolveExecutable(candidate.commandCandidates, ['--version']);
         if (resolved) {
             installer = candidate;
             installerCommand = resolved;
@@ -1209,7 +1607,7 @@ async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void>
     const chosenCommand = installerCommand;
 
     if (chosenInstaller.interactive) {
-        const terminal = vscode.window.createTerminal('Install Pandoc');
+        const terminal = runtime.createTerminal('Install Pandoc');
         terminal.show();
         terminal.sendText(buildTerminalInstallCommand(chosenInstaller, chosenCommand.command), true);
         outputChannel.appendLine(`Installing Pandoc in the terminal: ${chosenInstaller.displayCommand}`);
@@ -1229,7 +1627,7 @@ async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void>
             },
             async (progress, token) => {
                 progress.report({ message: chosenInstaller.displayCommand });
-                const result = await runExecutable(chosenCommand.command, chosenInstaller.args, {
+                const result = await runtime.runCommand(chosenCommand.command, chosenInstaller.args, {
                     shell: chosenCommand.useShell,
                     token
                 });
@@ -1242,7 +1640,7 @@ async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void>
             }
         );
     } catch (error) {
-        if (error instanceof ProcessCancelledError) {
+        if (runtime.isCancelled(error)) {
             outputChannel.appendLine('Pandoc installation cancelled.');
             void vscode.window.showInformationMessage('Pandoc installation cancelled.');
             return;
@@ -1256,7 +1654,7 @@ async function installPandoc(outputChannel: vscode.OutputChannel): Promise<void>
         return;
     }
 
-    const installed = await resolvePandoc(settings.pandocPath);
+    const installed = await runtime.resolvePandoc(settings.pandocPath);
     if (installed) {
         outputChannel.appendLine(`OK Pandoc: ${installed.command}`);
         outputChannel.appendLine(`   ${installed.versionLine}`);
@@ -1282,6 +1680,106 @@ async function showManualPandocInstallHelp(outputChannel: vscode.OutputChannel, 
     );
     if (choice === openGuideLabel) {
         await vscode.env.openExternal(vscode.Uri.parse(PANDOC_INSTALL_GUIDE_URL));
+    }
+}
+
+/**
+ * Install the Mermaid CLI (`mmdc`) globally with npm.
+ *
+ * The CLI is optional: when it stays missing, the `auto` renderer keeps using
+ * the Mermaid Ink API fallback. Installing is still useful for local,
+ * privacy-preserving rendering.
+ */
+export async function installMermaidCli(
+    outputChannel: vscode.OutputChannel,
+    runtime: InstallCommandRuntime = defaultInstallRuntime
+): Promise<void> {
+    if (!requireTrustedWorkspace()) {
+        return;
+    }
+
+    const scopeUri = vscode.Uri.file(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd());
+    const settings = readSettings(scopeUri);
+
+    const existing = await runtime.resolveMermaidCli(settings.mermaidCliPath, scopeUri.fsPath);
+    if (existing) {
+        void vscode.window.showInformationMessage(`Mermaid CLI is already installed: ${existing.versionLine}`);
+        return;
+    }
+
+    const installer = getMermaidCliInstaller(runtime.platform);
+    const npm = await runtime.resolveExecutable(installer.commandCandidates, ['--version']);
+    if (!npm) {
+        outputChannel.appendLine('MISSING npm');
+        await showManualMermaidCliInstallHelp(
+            outputChannel,
+            `Mermaid CLI needs Node.js and npm. Install Node.js from ${NODE_DOWNLOAD_URL} and then run "${MERMAID_CLI_INSTALL_COMMAND}".`,
+            'Open Node.js Download',
+            NODE_DOWNLOAD_URL
+        );
+        return;
+    }
+
+    outputChannel.appendLine(`Installing Mermaid CLI with npm: ${installer.displayCommand}`);
+    try {
+        await vscode.window.withProgress(
+            {
+                location: vscode.ProgressLocation.Notification,
+                title: 'Installing Mermaid CLI',
+                cancellable: true
+            },
+            async (progress, token) => {
+                progress.report({ message: installer.displayCommand });
+                const result = await runtime.runCommand(npm.command, installer.args, {
+                    shell: npm.useShell,
+                    token
+                });
+                if (result.stdout.trim()) {
+                    outputChannel.appendLine(result.stdout.trim());
+                }
+                if (result.stderr.trim()) {
+                    outputChannel.appendLine(result.stderr.trim());
+                }
+            }
+        );
+    } catch (error) {
+        if (runtime.isCancelled(error)) {
+            outputChannel.appendLine('Mermaid CLI installation cancelled.');
+            void vscode.window.showInformationMessage('Mermaid CLI installation cancelled.');
+            return;
+        }
+
+        outputChannel.appendLine(`Mermaid CLI installation failed: ${getErrorMessage(error)}`);
+        await showManualMermaidCliInstallHelp(
+            outputChannel,
+            `Mermaid CLI could not be installed automatically. Run "${MERMAID_CLI_INSTALL_COMMAND}" manually or check the output panel for details.`
+        );
+        return;
+    }
+
+    const installed = await runtime.resolveMermaidCli(settings.mermaidCliPath, scopeUri.fsPath);
+    if (installed) {
+        outputChannel.appendLine(`OK Mermaid CLI: ${installed.command}`);
+        outputChannel.appendLine(`   ${installed.versionLine}`);
+        void vscode.window.showInformationMessage(`Mermaid CLI installed: ${installed.versionLine}`);
+        return;
+    }
+
+    void vscode.window.showInformationMessage(
+        'Mermaid CLI installation finished, but mmdc was not detected yet. Reload the window, install Node.js if npm is missing, or set mdocxConverter.mermaidCliPath.'
+    );
+}
+
+async function showManualMermaidCliInstallHelp(
+    outputChannel: vscode.OutputChannel,
+    message: string,
+    actionLabel = 'Open Mermaid CLI Docs',
+    actionUrl = MERMAID_CLI_DOCS_URL
+): Promise<void> {
+    outputChannel.appendLine(`   ${MERMAID_CLI_INSTALL_COMMAND}`);
+    const choice = await vscode.window.showWarningMessage(message, actionLabel);
+    if (choice === actionLabel) {
+        await vscode.env.openExternal(vscode.Uri.parse(actionUrl));
     }
 }
 
@@ -1414,6 +1912,12 @@ function getMermaidCandidates(configuredPath: string, markdownPath: string): str
     if (process.platform === 'win32') {
         const appData = process.env.APPDATA;
         candidates.push(appData ? path.join(appData, 'npm', 'mmdc.cmd') : '');
+    } else {
+        candidates.push(
+            '/usr/local/bin/mmdc',
+            '/opt/homebrew/bin/mmdc',
+            path.join(os.homedir(), '.npm-global', 'bin', 'mmdc')
+        );
     }
 
     return uniqueNonEmpty(candidates);

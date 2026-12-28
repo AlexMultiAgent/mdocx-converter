@@ -102,10 +102,33 @@
         "title": "Install Pandoc (MDocx)",
         "shortTitle": "Install Pandoc",
         "category": "MD2Docx Converter"
+      },
+      {
+        "command": "mdocxConverter.exportFolder",
+        "title": "Export Folder of Markdown to DOCX (MDocx)",
+        "shortTitle": "Export Folder",
+        "category": "MD2Docx Converter"
+      },
+      {
+        "command": "mdocxConverter.exportWithStylePicker",
+        "title": "Export with Chosen Style (MDocx)",
+        "shortTitle": "Choose Style & Export",
+        "category": "MD2Docx Converter"
+      },
+      {
+        "command": "mdocxConverter.installMermaidCli",
+        "title": "Install Mermaid CLI (MDocx)",
+        "shortTitle": "Install Mermaid CLI",
+        "category": "MD2Docx Converter"
       }
     ],
     "menus": {
       "explorer/context": [
+        {
+          "command": "mdocxConverter.exportFolder",
+          "when": "explorerResourceIsFolder",
+          "group": "z_mdocx@94"
+        },
         {
           "submenu": "mdocxConverter.exportSubmenu",
           "when": "resourceExtname == '.md' || resourceFilename =~ /\\.md$/i",
@@ -180,6 +203,15 @@
         },
         {
           "command": "mdocxConverter.installPandoc"
+        },
+        {
+          "command": "mdocxConverter.exportFolder"
+        },
+        {
+          "command": "mdocxConverter.exportWithStylePicker"
+        },
+        {
+          "command": "mdocxConverter.installMermaidCli"
         }
       ]
     },

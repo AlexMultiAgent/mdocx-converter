@@ -15,6 +15,9 @@ const {
 const EXPORT_COMMAND_ID = 'mdocxConverter.exportToDocx';
 const CHECK_ENVIRONMENT_COMMAND_ID = 'mdocxConverter.checkEnvironment';
 const RENDER_MERMAID_COMMAND_ID = 'mdocxConverter.renderMermaidToImage';
+const EXPORT_FOLDER_COMMAND_ID = 'mdocxConverter.exportFolder';
+const EXPORT_WITH_STYLE_PICKER_COMMAND_ID = 'mdocxConverter.exportWithStylePicker';
+const INSTALL_MERMAID_CLI_COMMAND_ID = 'mdocxConverter.installMermaidCli';
 
 test('untrusted workspaces are blocked before an export starts', async (t) => {
     const dir = makeTempDir('mdocx-untrusted-');
@@ -51,7 +54,13 @@ test('all other commands also refuse an untrusted workspace', async (t) => {
     const markdownPath = path.join(dir, 'doc.md');
     fs.writeFileSync(markdownPath, '# Title\n', 'utf8');
 
-    for (const commandId of [CHECK_ENVIRONMENT_COMMAND_ID, RENDER_MERMAID_COMMAND_ID]) {
+    for (const commandId of [
+        CHECK_ENVIRONMENT_COMMAND_ID,
+        RENDER_MERMAID_COMMAND_ID,
+        EXPORT_FOLDER_COMMAND_ID,
+        EXPORT_WITH_STYLE_PICKER_COMMAND_ID,
+        INSTALL_MERMAID_CLI_COMMAND_ID
+    ]) {
         const stub = createVscodeStub({ trusted: false });
         const extension = loadExtension(stub);
         extension.activate(createExtensionContext());
