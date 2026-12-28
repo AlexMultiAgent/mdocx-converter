@@ -14,7 +14,6 @@ identity:
   tags:
     - "utilities"
     - "productivity"
-    - "business"
 
 tools:
   - "tools/md_to_docx.yaml"
