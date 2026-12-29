@@ -205,6 +205,8 @@ The release-flow gotchas — building the fork branch through the GitHub API ins
 
 ### The pre-check CI rejects the PR unless
 
+- `tags` (in both `manifest.yaml` and `provider/md2docx.yaml` — provider identity fields take precedence) must come from the daemon enum (`pkg/entities/manifest_entities/tags.go`): `search`, `image`, `videos`, `weather`, `finance`, `design`, `travel`, `social`, `news`, `medical`, `productivity`, `education`, `business`, `entertainment`, `utilities`, `agent`, `rag`, `trigger`, `other`. Anything else fails manifest validation. Keep the current core set `utilities` + `productivity`; keywords belong in the free-text description, not `tags`.
+- Marketplace description (`manifest.yaml` and `provider/md2docx.yaml`) intentionally omits GB/T 9704 / GB/T 7713 standard numbers — they read as compliance claims; keep standard numbers out of the listing description.
 - `manifest.yaml` has **`contact`** — a valid email address.
 - `manifest.yaml` has a top-level **`network.domains`** list covering every host the plugin can reach (currently just `mermaid.ink`; the scanner also matches URLs quoted in a tool YAML's `human_description`).
 - `requirements.txt` pins **`dify_plugin>=0.9.0`**.

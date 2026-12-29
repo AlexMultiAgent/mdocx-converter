@@ -41,6 +41,10 @@ MSYS_NO_PATHCONV=1 docker run --rm \
 
 `npm run test:e2e` (`test/e2e/run.js`) drives the real `pandoc` for each of the 5 profiles × 2 languages against the bundled templates, applies the extension's own override layer from `out/docxStyles.js`, then asserts the exported body font, body size, heading font, heading size, page size, the page-number footer and all four margins. CI installs Pandoc and runs it. The repo CI (`.github/workflows/ci.yml`) has seven jobs: the Dify pytest/package matrix, the Dify `Package smoke` job through the official CLI on ubuntu-latest, this extension's unit tests + E2E + VSIX build, template sync, preset parity, the AI-asset drift gate, and dependency audits. The parity gate compares the preset table of this side with the one of the Dify plugin — it needs `npm run compile` first, because it reads `out/profiles.js` and `out/templates.js`.
 
+No system Pandoc? The `pypandoc-binary` wheel (installed via the Dify plugin's `requirements.txt`) bundles one: `PANDOC_DIR=$(dirname "$(python -c 'import pypandoc; print(pypandoc.get_pandoc_path())')")` then `PATH="$PANDOC_DIR:$PATH" npm run test:e2e`.
+
+`test/unit/support/vscode-stub.js` supports `state.messageResponses`, `quickPickResponses`, `openDialogResponses`, `openedExternal`, `terminals`, `outputShowCalls` and `workspace.textDocuments`; interactive flows (prompts, Quick Pick, folder selection, terminal installs) are testable with those plus an `InstallCommandRuntime` fake.
+
 ## Architecture
 
 This is a **VS Code extension** that exports Markdown files to DOCX. Everything compiles to `out/` via TypeScript.
