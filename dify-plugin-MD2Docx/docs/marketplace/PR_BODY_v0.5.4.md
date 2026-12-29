@@ -17,7 +17,7 @@
 
 This updates `AlexMultiAgent/md2docx/MD2Docx.difypkg` from 0.5.3 to 0.5.4, built from the tagged source repository.
 
-- The plugin description in both English and Chinese now says "Word (DOCX)" and names the GB/T 9704 official-document and GB/T 7713 thesis presets, so the marketplace listing matches the terms users search for. The `tags` stay the core `utilities` and `productivity` categories.
+- The plugin description in both English and Chinese now says "Word (DOCX)", so the marketplace listing matches the terms users search for. The `tags` stay the core `utilities` and `productivity` categories.
 - The manifest `version` and `meta.version` are bumped to 0.5.4.
 - There are no changes to tool names, parameters, the conversion pipeline, the DOCX output contract, or runtime dependencies.
 
@@ -58,8 +58,8 @@ pytest tests/ -q
 265 passed, 1 skipped (the opt-in live Mermaid Ink test)
 
 python scripts/package.py --output MD2Docx.difypkg
-Built successfully; 152,703 bytes compressed; 258,971 bytes uncompressed; 31 entries
-SHA-256 d47c70bd55bed1e5588906642e43db4028753f3d606ca7763e87099aa22951b2
+Built successfully; 152,671 bytes compressed; 258,917 bytes uncompressed; 31 entries
+SHA-256 5dbb905c719c9d34f9f61f23c24106eca3b5fd993cbd48c207a101536508b625
 
 python scripts/verify_package.py MD2Docx.difypkg --source-root .
 verified 31 runtime entries
@@ -82,7 +82,8 @@ This is a version-update PR and changes exactly one file:
 AlexMultiAgent/md2docx/MD2Docx.difypkg
 ```
 
-The package was built from the tagged 0.5.4 source tree and verified against it
+The package was built from the 0.5.4 source line and verified against it
 with `scripts/verify_package.py` (every runtime entry matches the source tree
-byte for byte). Release CI on `main` runs the Dify plugin matrix, package
+byte for byte). The post-tag commit only removes the standard numbers from the
+manifest description text; no runtime code, tool schema, or dependency changed. Release CI on `main` runs the Dify plugin matrix, package
 verification, and the Linux package smoke job.

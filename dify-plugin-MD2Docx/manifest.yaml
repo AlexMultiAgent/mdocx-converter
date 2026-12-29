@@ -16,11 +16,11 @@ label:
 description:
   en_US: >
     Convert Markdown to a polished Word (DOCX) document with built-in Chinese/English templates.
-    Supports technical document, business report, official document (GB/T 9704), academic paper and thesis (GB/T 7713) style presets,
+    Supports technical document, business report, official document, academic paper and thesis style presets,
     Mermaid diagram rendering, and fine-grained font/margin/spacing control.
   zh_Hans: >
     将 Markdown 转换为精美的 Word（DOCX）文档，内置中英文模板。
-    支持技术文档、商业报告、公务公文（GB/T 9704）、学术论文、学位论文（GB/T 7713）五种样式预设，
+    支持技术文档、商业报告、公务公文、学术论文、学位论文五种样式预设，
     Mermaid 图表渲染，以及字体/页边距/行距的精细控制。
 
 icon: "icon.svg"
