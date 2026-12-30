@@ -1,5 +1,5 @@
 # CLAUDE.md
-<!-- last_updated: 2026-12-29 -->
+<!-- last_updated: 2026-12-31 -->
 
 Monorepo for **MD2Docx Converter** — tools that export Markdown to Word documents with templates, Mermaid diagram rendering, and style presets.
 
@@ -12,6 +12,7 @@ Monorepo for **MD2Docx Converter** — tools that export Markdown to Word docume
 | `scripts/` | `sync-templates.sh` (VSC → Dify template copy), `check-preset-parity.py` (preset drift gate) and `aiassets/` (the AI-asset generators) |
 | `tests/` | The root test suite for the AI-asset generators — **not** the plugin suites, which live under each plugin |
 | `dataset/` | The generated JSONL training corpus and its dataset card |
+| `specs/` | Archived AI-discoverability design and implementation plan (historical; see `specs/README.md`) |
 | `VSC-plugin-MD2Docx-Converter/specs/` | The parity design and implementation plan that produced the shared preset table |
 
 Root files worth knowing: `pytest.ini` (`testpaths = tests`) and `requirements-dev.txt` (`pytest`, `PyYAML`) belong to the root suite; **each plugin also has its own `requirements-dev.txt`**, so `pip install -r requirements-dev.txt` resolves to whichever directory you are in. `.gitattributes` pins `ai-manifest.json`, `llms*.txt` and `dataset/*` to `-text`, because a line-ending conversion would make the drift gate report a difference that is not there.
@@ -117,8 +118,9 @@ The repository publishes machine-readable descriptions of itself and a JSONL tra
 - **The corpus carries the git history**, read with `git log --raw` and `git cat-file --batch` and diffed with `difflib`. **Never use `git log -p` in this repository** — Git for Windows maps `*.docx` to a textconv driver that is not installed, and the command dies with `E: unsupported filetype`.
 - **The corpus is scoped by an allow-list** (`scripts/aiassets/corpus.py`). The `journal-templates/` subtree an early commit carried — other publishers' journal templates — is outside it, and so are the AI-asset scripts themselves. A commit that touches nothing the corpus covers is skipped entirely.
 - **The corpus records the commits that touch whitelisted paths, including the one that regenerates it — so regenerating and committing must be two steps.** Commit the source change first, *then* run `export-corpus.py`, then commit the regenerated `dataset/` **on its own**. A commit that only touches `dataset/` is invisible to the corpus (that path is outside the whitelist), which is what makes the second commit a fixed point: CI regenerates on top of it and gets bytes identical to what was committed. Fold the corpus into the same commit as the source change and CI fails with `dataset/mdocx-corpus.jsonl is stale`, because the checkout now contains a commit the committed corpus never saw.
-- **The dataset is published** at `huggingface.co/datasets/alexmultiagent/md2docx` — public, `cardData` parses. It has to be uploaded **before** a push that changes the corpus: `ai-manifest.json` and `llms.txt` both link to it, and a push that outruns the upload points every assistant at content that is not there yet. Re-upload after regenerating with
-  `hf upload alexmultiagent/md2docx dataset/DATASET_CARD.md README.md --repo-type dataset`.
+- **The dataset is published** at `huggingface.co/datasets/alexmultiagent/md2docx` — public, `cardData` parses. It has to be uploaded **before** a push that changes the corpus: `ai-manifest.json` and `llms.txt` both link to it, and a push that outruns the upload points every assistant at content that is not there yet. Re-upload both the card and the corpus after regenerating with
+  `hf upload alexmultiagent/md2docx dataset/DATASET_CARD.md README.md --repo-type dataset`
+  and `hf upload alexmultiagent/md2docx dataset/mdocx-corpus.jsonl mdocx-corpus.jsonl --repo-type dataset`.
   ⚠️ **The card must land as `README.md`.** The Hub only renders a dataset card under that name; a file called `DATASET_CARD.md` is stored as an ordinary file, `cardData` comes back `null`, and the frontmatter (`license`, `language`, `task_categories`, `tags`) is silently dropped. The GitHub repository keeps the `DATASET_CARD.md` name. `task_categories` is validated against the Hub's official list — `text-to-text` is not on it.
 
 ## Git

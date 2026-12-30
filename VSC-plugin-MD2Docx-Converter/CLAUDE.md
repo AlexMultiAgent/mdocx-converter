@@ -251,6 +251,8 @@ The Ink fallback is a network client, so `src/mermaid.ts` bounds every dimension
 
 `.vscodeignore` excludes `src/`, `test/`, `specs/`, `scripts/`, examples, docs, and most assets but whitelists `!node_modules/adm-zip/**` (runtime dependency), the 10 `!multi-templates/*.docx` files, and `!assets/icon.png`, `!assets/banner.png`, `!assets/mermaid-example.png`. This keeps the .vsix small.
 
+**Dependency audit:** `package.json` pins `overrides.minimatch` (currently `11.0.31`) because `@vscode/vsce` resolves `minimatch` 11.0.x transitively and CI runs `npm audit --audit-level=moderate`. When a new advisory lands or `@vscode/vsce` is upgraded, bump the override and refresh `package-lock.json` with `npm install --package-lock-only --ignore-scripts`.
+
 ## Related documents
 
 - `specs/2026-11-14-vsc-plugin-dify-parity-design.md` — the design for reaching parity with the Dify plugin (preset split, font-slot handling, template set).
