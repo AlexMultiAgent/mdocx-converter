@@ -123,7 +123,7 @@ MERMAID_INK_URL=http://your-server:3000
 - **Pandoc**：随 `pypandoc-binary` 内置，并启用 `--sandbox`；Markdown 无法读取本地文件或触发外部图片请求。需要嵌入图片时使用 `data:` URI。完整请求预算为 165 秒，位于插件 180 秒连接时限内；Pandoc stderr 最多保留 1MB。
 - **临时文件**：每次转换后自动清理，转换失败时同样会清理。路径只写入插件日志，不会出现在返回给调用方的错误信息里。
 
-完整说明：[PRIVACY.md](./PRIVACY.md)
+完整说明：[PRIVACY.md](../PRIVACY.md)
 
 ## 部署调优
 
@@ -167,8 +167,8 @@ python scripts/smoke_package.py MD2Docx.difypkg
 
 ## 许可证
 
-本项目采用 [Apache License, Version 2.0](./LICENSE) 许可协议。署名信息见
-[NOTICE](./NOTICE)，第三方组件（包括由 `pypandoc-binary` 提供、以独立程序方式调用的
-Pandoc，GPL-2.0-or-later）见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
+本项目采用 [Apache License, Version 2.0](../LICENSE) 许可协议。署名信息见
+[NOTICE](../NOTICE)，第三方组件（包括由 `pypandoc-binary` 提供、以独立程序方式调用的
+Pandoc，GPL-2.0-or-later）见 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)。
 
 0.5.2 及更早版本以 MIT 许可证发布，其原有许可条款继续适用于这些版本。
