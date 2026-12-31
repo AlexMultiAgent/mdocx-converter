@@ -72,6 +72,7 @@ mdocx-converter/
 │   └── multi-templates/             # the same 10 reference DOCX templates
 ├── scripts/                         # template sync and preset parity gates
 │   └── aiassets/                    # the AI-asset generators
+├── tests/                           # root test suite for the AI-asset generators (plugin suites live with each plugin)
 ├── dataset/                         # the generated JSONL training corpus
 └── specs/                           # design documents
 ```
